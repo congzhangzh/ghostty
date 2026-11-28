@@ -170,6 +170,35 @@ void present_mode_resolve(void) {
   }
 }
 
+// +doctor (setup.c): the GPU, the way a pane would present (the default's
+// choice, or GHOSTTY_PRESENT's), and why not interop. Probes GL and makes the
+// D3D11 device, as a first pane would. 0 fine, 1 a warning, 2 a problem.
+int present_doctor(char* out, size_t cap) {
+  probe_gl();
+  const char* v = getenv("GHOSTTY_PRESENT");
+  const char* path = v && *v ? v : g_gl.interop ? "interop" : "dxgi";
+  bool dxgi = strcmp(path, "dxgi") == 0 || strcmp(path, "interop") == 0;
+  bool dev = dxgi ? device_ready() : true;
+  bool mesa = strstr(g_gl.renderer, "llvmpipe") || strcmp(ghostty_windows_gl_driver(), "mesa") == 0;
+  if (!g_gl.renderer[0]) {
+    snprintf(out, cap, "no OpenGL context could be made: update the GPU driver (Ghostty needs OpenGL 4.3)");
+    return 2;
+  }
+  snprintf(out, cap, "%s (%s); frames: %s%s%s%s%s%s", g_gl.renderer, g_gl.vendor, path,
+           v && *v ? " (GHOSTTY_PRESENT)" : " (the default)", !g_gl.interop && g_gl.why ? "; no interop: " : "",
+           !g_gl.interop && g_gl.why ? g_gl.why : "", dxgi && g_adapter[0] ? "; DXGI on " : "",
+           dxgi && g_adapter[0] ? g_adapter : "");
+  if (dxgi && !dev) {
+    snprintf(out + strlen(out), cap - strlen(out), "; DXGI failed: frames through GDI instead");
+    return 1;
+  }
+  if (mesa) {
+    snprintf(out + strlen(out), cap - strlen(out), "; software OpenGL (Mesa): slow, update the GPU driver");
+    return 1;
+  }
+  return 0;
+}
+
 // The present mode a new pane uses on the host's side: the DXGI path?
 bool present_dxgi_wanted(void) {
   const char* v = getenv("GHOSTTY_PRESENT");
