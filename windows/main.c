@@ -325,6 +325,8 @@ int main(int argc, char** argv) {
   if (report_mode(&rc)) return rc;
   batch_init();
   if (buildinfo_mode(argc, argv)) return 0;
+  if (setup_mode(argc, argv, &rc)) return rc;       // +setup, +doctor (setup.c)
+  if (cli_action_mode(argc, argv, &rc)) return rc;  // upstream's +actions (setup.c)
 #ifdef GHOSTTY_PRESENT_DEFAULT_SWAP
   // A dogfood build (HOST_PRESENT_DEFAULT=swap for windows/build.sh): the
   // renderer draws into the windows itself unless GHOSTTY_PRESENT says

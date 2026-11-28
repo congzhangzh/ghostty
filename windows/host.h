@@ -433,6 +433,9 @@ bool stats_ipc_on(void);
 void stats_ipc_start(void);
 void stats_ipc_publish(const char* line, size_t len);
 bool stats_client_mode(int argc, char** argv, int* rc);
+bool setup_mode(int argc, char** argv, int* rc);       // +setup, +doctor (setup.c)
+bool cli_action_mode(int argc, char** argv, int* rc);  // upstream's +actions (setup.c)
+int present_doctor(char* out, size_t cap);             // dxgi.c
 WCHAR* stats_layout(Window* w, HDC dc, RECT rc, RECT* box);
 void present_stats(Window* w, HDC dc, RECT box, const WCHAR* text);
 // glcheck.c: why the first window failed (OpenGL 4.3 missing?), in a message box.
