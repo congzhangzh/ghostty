@@ -173,6 +173,7 @@ void show_window_menu(Frame* f, int x, int y) {
   EnableMenuItem(m, SC_MINIMIZE, MF_BYCOMMAND | MF_ENABLED);
   EnableMenuItem(m, SC_MAXIMIZE, MF_BYCOMMAND | (fixed ? MF_GRAYED : MF_ENABLED));
   theme_menu_update(m);  // check marks on the theme and Auto / Light / Dark
+  menu_icons_apply(m, f->hwnd);  // the items' icons, at this window's DPI (menuicons.c)
   SetForegroundWindow(f->hwnd);  // else the menu does not close on a click away
   UINT align = GetSystemMetrics(SM_MENUDROPALIGNMENT) ? TPM_RIGHTALIGN : TPM_LEFTALIGN;
   int cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON | align, x, y, 0,

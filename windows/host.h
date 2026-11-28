@@ -434,6 +434,13 @@ void stats_ipc_start(void);
 void stats_ipc_publish(const char* line, size_t len);
 bool stats_client_mode(int argc, char** argv, int* rc);
 bool setup_mode(int argc, char** argv, int* rc);       // +setup, +doctor (setup.c)
+
+// Window menu items with an icon (menuicons.c); the others are in about.c, font.c.
+#define IDM_ABOUT 0x1010
+#define IDM_OPEN_CONFIG 0x1030
+#define IDM_RELOAD_CONFIG 0x1040
+#define IDM_FONT_RESET_SIZE 0x2020
+void menu_icons_apply(HMENU m, HWND hwnd);
 bool cli_action_mode(int argc, char** argv, int* rc);  // upstream's +actions (setup.c)
 int present_doctor(char* out, size_t cap);             // dxgi.c
 WCHAR* stats_layout(Window* w, HDC dc, RECT rc, RECT* box);

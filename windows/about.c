@@ -40,10 +40,8 @@ bool slogan_shown(void) {
 
 // The window menu's own items (below 0xF000, multiples of 16: WM_SYSCOMMAND
 // keeps the low four bits for itself).
-#define IDM_ABOUT 0x1010
 #define IDM_WHATSNEW 0x1020
-#define IDM_OPEN_CONFIG 0x1030
-#define IDM_RELOAD_CONFIG 0x1040
+// IDM_ABOUT, IDM_OPEN_CONFIG, IDM_RELOAD_CONFIG: host.h (menuicons.c gives them icons)
 
 void about_menu_add(HWND hwnd) {
   HMENU m = GetSystemMenu(hwnd, FALSE);

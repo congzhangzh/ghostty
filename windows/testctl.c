@@ -523,14 +523,15 @@ static void menu_items(Line* b, HMENU m, int depth, bool* first) {
   for (int i = 0; i < n; i++) {
     WCHAR text[320] = L"";
     MENUITEMINFOW mi = {sizeof(mi)};
-    mi.fMask = MIIM_ID | MIIM_STATE | MIIM_SUBMENU | MIIM_FTYPE | MIIM_STRING;
+    mi.fMask = MIIM_ID | MIIM_STATE | MIIM_SUBMENU | MIIM_FTYPE | MIIM_STRING | MIIM_BITMAP;
     mi.dwTypeData = text;
     mi.cch = 320;
     if (!GetMenuItemInfoW(m, (UINT)i, TRUE, &mi) || (mi.fType & MFT_SEPARATOR)) continue;
     char* t = utf16_to_utf8(text, -1);
-    put(b, "%s{\"id\":%u,\"depth\":%d,\"checked\":%s,\"grayed\":%s,\"text\":", *first ? "" : ",",
+    put(b, "%s{\"id\":%u,\"depth\":%d,\"checked\":%s,\"grayed\":%s,\"icon\":%s,\"text\":", *first ? "" : ",",
         mi.wID, depth, (mi.fState & MFS_CHECKED) ? "true" : "false",
-        (mi.fState & MFS_GRAYED) ? "true" : "false");
+        (mi.fState & MFS_GRAYED) ? "true" : "false",
+        (INT_PTR)mi.hbmpItem > 11 ? "true" : "false");  // a bitmap, not an HBMMENU_* glyph (-1, 1..11)
     put_string(b, t ? t : "");
     put(b, "}");
     free(t);
@@ -546,6 +547,7 @@ static bool cmd_menu(const JObj* o, Line* b) {
     put(b, ",\"error\":\"menu: none\"");
     return false;
   }
+  menu_icons_apply(m, f->hwnd);  // as the menu would show (menuicons.c)
   // {"cmd":"menu","invoke":<id>}: as a click on that item (posted, so the
   // pipe answers first; its effect shows in "events"). {"cmd":"menu",
   // "open":true}: the window menu opens at its usual place (Alt+Space's),

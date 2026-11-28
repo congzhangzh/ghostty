@@ -27,7 +27,7 @@
 
 #define IDM_FONT_DEFAULT 0x2000
 #define IDM_FONT_MORE 0x2010
-#define IDM_FONT_RESET_SIZE 0x2020
+// IDM_FONT_RESET_SIZE (0x2020): host.h (menuicons.c gives it an icon)
 #define IDM_FONT_SIZE 0x2030  // shown only (grayed)
 #define IDM_CJK_AUTO 0x2040
 #define IDM_CJK 0x2050       // + 0x10 per CJK font
