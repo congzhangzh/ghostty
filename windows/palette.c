@@ -114,6 +114,15 @@ static void items_load(Frame* f) {
       free(d);
     }
   }
+  // A new tab with one of the Shell menu's shells (as the chevron beside the
+  // +): "host:shell:<i>", run by this host, not a Ghostty action.
+  for (int i = 0; i < shells_count(); i++) {
+    WCHAR title[160];
+    char action[32];
+    swprintf(title, 160, L"%ls%ls", tr(L"New tab: "), shell_label(i));
+    snprintf(action, sizeof(action), "host:shell:%d", i);
+    items_add(title, tr(L"A new tab with this shell; the default stays"), action, 0);
+  }
   // The open terminals, to jump to (macOS: "Focus: <title>").
   for (Frame* f = g_frames; f; f = f->next)
     for (int i = 0; i < f->ntabs; i++) {
@@ -239,7 +248,10 @@ static void pal_run(void) {
   if (ti >= 0) select_tab(f, ti);
   SetForegroundWindow(f->hwnd);
   SetFocus(w->hwnd);
-  if (action && w->surface) ghostty_surface_binding_action(w->surface, action, strlen(action));
+  if (action && strncmp(action, "host:shell:", 11) == 0)
+    shell_new_tab(f, atoi(action + 11));  // after this tab, the default unchanged (shell.c)
+  else if (action && w->surface)
+    ghostty_surface_binding_action(w->surface, action, strlen(action));
   free(action);
 }
 

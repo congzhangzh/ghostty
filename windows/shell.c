@@ -162,3 +162,54 @@ bool shell_command(HWND hwnd, WPARAM wp) {
   }
   return false;
 }
+
+// ---- the chevron right of the +, and the palette's "New tab: <shell>"
+// -----------
+//
+// The same shells as the Shell menu, for ONE new tab, after the selected
+// one; the default (the Shell menu's choice) stays as it is. The Shell
+// menu's choice has its check mark here too.
+
+int shells_count(void) {
+  find_shells();
+  return g_nshells;
+}
+
+const WCHAR* shell_label(int i) { return i >= 0 && i < shells_count() ? g_shells[i].label : L""; }
+
+const char* shell_cmd(int i) { return i >= 0 && i < shells_count() ? g_shells[i].command : ""; }
+
+void shell_new_tab(Frame* f, int i) {
+  if (!f || i < 0 || i >= shells_count()) return;
+  Window* cur = f->active >= 0 ? f->tabs[f->active] : NULL;
+  Window* w = new_tab_command(f, cur ? cur->surface : NULL, g_shells[i].command);
+  Line e = {0};
+  put(&e, "{\"kind\":\"shell_tab\",\"pane\":%d,\"command\":", w ? w->id : -1);
+  put_string(&e, g_shells[i].command);
+  put(&e, "}");
+  test_event(e.p);
+  free(e.p);
+}
+
+void shells_popup(Frame* f, int x, int y) {
+  if (!f || shells_count() <= 0) return;
+  HMENU m = CreatePopupMenu();
+  if (!m) return;
+  char chosen[MAX_PATH + 40];
+  chosen_shell(chosen, sizeof(chosen));
+  Line e = {0};
+  put(&e, "{\"kind\":\"shells_popup\",\"items\":[");
+  for (int i = 0; i < g_nshells; i++) {
+    bool on = chosen[0] && _stricmp(chosen, g_shells[i].command) == 0;
+    AppendMenuW(m, MF_STRING | (on ? MF_CHECKED : 0), (UINT_PTR)(i + 1), g_shells[i].label);
+    put(&e, "%s", i ? "," : "");
+    put_string(&e, g_shells[i].command);
+  }
+  put(&e, "]}");
+  test_event(e.p);  // before the menu's own loop starts
+  free(e.p);
+  SetForegroundWindow(f->hwnd);  // else the menu does not close on a click away
+  int cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON, x, y, 0, f->hwnd, NULL);
+  DestroyMenu(m);
+  if (cmd > 0) shell_new_tab(f, cmd - 1);
+}

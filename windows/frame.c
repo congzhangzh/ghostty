@@ -265,11 +265,13 @@ Frame* front_frame(void) {
 static void track_bar_mouse(Frame* f, int x, int y) {
   int i;
   BarHit hit = bar_hit(f, x, y, &i);
-  bool close = hit == HIT_CLOSE, plus = hit == HIT_PLUS, help = hit == HIT_HELP;
-  if (i != f->hover || close != f->hover_close || plus != f->hover_plus || help != f->hover_help) {
+  bool close = hit == HIT_CLOSE, plus = hit == HIT_PLUS, shells = hit == HIT_SHELLS, help = hit == HIT_HELP;
+  if (i != f->hover || close != f->hover_close || plus != f->hover_plus || shells != f->hover_shells ||
+      help != f->hover_help) {
     f->hover = i;
     f->hover_close = close;
     f->hover_plus = plus;
+    f->hover_shells = shells;
     f->hover_help = help;
     invalidate_bar(f);
   }
@@ -441,7 +443,7 @@ LRESULT CALLBACK frame_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_MOUSELEAVE:
       f->tracking = false;
       f->hover = -1;
-      f->hover_close = f->hover_plus = f->hover_help = false;
+      f->hover_close = f->hover_plus = f->hover_shells = f->hover_help = false;
       invalidate_bar(f);
       return 0;
     case WM_LBUTTONUP:
@@ -493,6 +495,19 @@ LRESULT CALLBACK frame_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case HIT_PLUS: {
           Window* cur = f->active >= 0 ? f->tabs[f->active] : NULL;
           new_tab(f, cur ? cur->surface : NULL, GHOSTTY_SURFACE_CONTEXT_TAB);
+          break;
+        }
+        case HIT_SHELLS: {  // the list of shells, under the chevron: one new tab with the pick
+          RECT r;
+          POINT p;
+          if (shells_rect(f, &r)) {
+            p.x = r.left;
+            p.y = r.bottom;
+            ClientToScreen(hwnd, &p);
+          } else {
+            GetCursorPos(&p);  // the full screen reveal bar's (it forwards the click)
+          }
+          shells_popup(f, p.x, p.y);
           break;
         }
         case HIT_HELP:  // the cheat sheet, over the pane in front
