@@ -63,12 +63,14 @@ static LRESULT CALLBACK reveal_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       f->reveal_painting = true;
       BarHit hit = bar_hit(f, GET_X_LPARAM(lp), GET_Y_LPARAM(lp), &i);
       f->reveal_painting = false;
-      bool close = hit == HIT_CLOSE, plus = hit == HIT_PLUS, help = hit == HIT_HELP, ex = hit == HIT_EXITFS;
-      if (i != f->hover || close != f->hover_close || plus != f->hover_plus || help != f->hover_help ||
-          ex != f->hover_exitfs) {
+      bool close = hit == HIT_CLOSE, plus = hit == HIT_PLUS, shells = hit == HIT_SHELLS, help = hit == HIT_HELP,
+           ex = hit == HIT_EXITFS;
+      if (i != f->hover || close != f->hover_close || plus != f->hover_plus || shells != f->hover_shells ||
+          help != f->hover_help || ex != f->hover_exitfs) {
         f->hover = i;
         f->hover_close = close;
         f->hover_plus = plus;
+        f->hover_shells = shells;
         f->hover_help = help;
         f->hover_exitfs = ex;
         InvalidateRect(h, NULL, FALSE);
@@ -79,7 +81,7 @@ static LRESULT CALLBACK reveal_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_MOUSELEAVE:
       f->hover = -1;
-      f->hover_close = f->hover_plus = f->hover_help = f->hover_exitfs = false;
+      f->hover_close = f->hover_plus = f->hover_shells = f->hover_help = f->hover_exitfs = false;
       InvalidateRect(h, NULL, FALSE);
       return 0;
     case WM_LBUTTONDOWN:

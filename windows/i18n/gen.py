@@ -32,6 +32,8 @@ HOST = {
     "For new tabs and windows": ("用于新的标签页和窗口", "用於新的分頁和視窗", "新しいタブとウィンドウ用", "Pour les nouveaux onglets et fenêtres"),
     "Windows PowerShell": ("Windows PowerShell", "Windows PowerShell", "Windows PowerShell", "Windows PowerShell"),
     "Command Prompt": ("命令提示符", "命令提示字元", "コマンド プロンプト", "Invite de commandes"),
+    "New tab: ": ("新建标签页：", "新增分頁：", "新しいタブ: ", "Nouvel onglet : "),
+    "A new tab with this shell; the default stays": ("用这个 Shell 打开一个新标签页，默认不变", "用這個 Shell 開一個新分頁，預設不變", "このシェルで新しいタブを開きます（既定は変わりません）", "Un nouvel onglet avec ce shell ; le défaut reste"),
     "More themes…": ("更多主题…", "更多主題…", "その他のテーマ…", "Plus de thèmes…"),
     "Auto (follow Windows)": ("自动（跟随 Windows）", "自動（跟隨 Windows）", "自動（Windows に合わせる）", "Auto (suivre Windows)"),
     "Auto": ("自动", "自動", "自動", "Auto"),

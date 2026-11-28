@@ -1,5 +1,7 @@
 #include "host.h"
 
+static const char* g_pane_command;  // new_tab_command's command for the pane being made, else NULL
+
 static WCHAR* marked_title(Window* w, const WCHAR* title);  // the bell's mark, below
 
 // ---------------------------------------------------------------------------
@@ -91,15 +93,18 @@ static bool is_dark(COLORREF c) {
 // In the title bar a tab is at most 240 points wide, as in Chrome: with few
 // tabs the + follows the last one, and the rest of the bar is the caption
 // (drag it), with room for the motto. Elsewhere the tabs share the width.
+// The chevron right of the + (a list of shells): narrower than the +.
+static int chev_w(int b) { return b * 9 / 16; }
+
 static int tab_cap(Frame* f, int width, int b) {
-  int area = bar_end(f, width) - b;  // the + button is b wide
+  int area = bar_end(f, width) - b - chev_w(b);  // the + is b wide, the chevron beside it
   if (!titlebar_active(f) || f->ntabs <= 0) return 0;
   int cap = px(f, 240);
   return area / f->ntabs > cap ? cap : 0;
 }
 
 static void tab_rect(Frame* f, int width, int b, int i, RECT* r) {
-  int area = bar_end(f, width) - b;  // the + button is b wide
+  int area = bar_end(f, width) - b - chev_w(b);  // the + is b wide, the chevron beside it
   if (area < 0) area = 0;
   int cap = tab_cap(f, width, b);
   r->left = cap ? cap * i : (int)((long long)area * i / f->ntabs);
@@ -111,8 +116,24 @@ static void tab_rect(Frame* f, int width, int b, int i, RECT* r) {
 // Where the + starts: after the last tab.
 static int plus_x(Frame* f, int width, int b) {
   int cap = tab_cap(f, width, b);
-  return cap ? cap * f->ntabs : bar_end(f, width) - b;
+  return cap ? cap * f->ntabs : bar_end(f, width) - b - chev_w(b);
 }
+
+// The + and the chevron, in client pixels, while the bar shows.
+static bool bar_button(Frame* f, bool chevron, RECT* r) {
+  RECT rc;
+  GetClientRect(f->hwnd, &rc);
+  int b = bar_height(f);
+  if (b <= 0) return false;  // no tab bar (full screen with the reveal bar hidden)
+  int xp = plus_x(f, rc.right, b);
+  r->left = chevron ? xp + b : xp;
+  r->right = chevron ? xp + b + chev_w(b) : xp + b;
+  r->top = 0;
+  r->bottom = b;
+  return true;
+}
+bool plus_rect(Frame* f, RECT* r) { return bar_button(f, false, r); }
+bool shells_rect(Frame* f, RECT* r) { return bar_button(f, true, r); }
 
 static void close_rect(Frame* f, const RECT* tab, RECT* r) {
   int s = px(f, 16), pad = px(f, 7);
@@ -134,7 +155,8 @@ BarHit bar_hit(Frame* f, int x, int y, int* index) {
   if (help_rect(f, &help) && PtInRect(&help, pt)) return HIT_HELP;
   if (exitfs_rect(f, &help) && PtInRect(&help, pt)) return HIT_EXITFS;
   if (b == 0 || y < 0 || y >= b || x < 0 || x >= end) return HIT_NONE;
-  if (x >= xp + b) return HIT_NONE;  // after the +: the caption
+  if (x >= xp + b + chev_w(b)) return HIT_NONE;  // after the chevron: the caption
+  if (x >= xp + b) return HIT_SHELLS;
   if (x >= xp) return HIT_PLUS;
   for (int i = 0; i < f->ntabs; i++) {
     RECT t, c;
@@ -239,7 +261,9 @@ void draw_bar(Frame* f, HDC dc, int width, int b) {
   // on under the gap and Windows' buttons.
   int end = bar_end(f, width);
   int xp = plus_x(f, width, b);
+  int cw = chev_w(b);
   if (f->hover_plus) fill(dc, xp, 0, xp + b, b, hover);
+  if (f->hover_shells) fill(dc, xp + b, 0, xp + b + cw, b, hover);
   // The "?" (the overview: the command palette), as Windows' own caption
   // buttons: a glyph, a hover fill.
   RECT help;
@@ -264,13 +288,31 @@ void draw_bar(Frame* f, HDC dc, int width, int b) {
   int cx = xp + b / 2, cy = b / 2, h = px(f, 6);
   stroke(dc, cx - h, cy, cx + h + 1, cy, lw, dim);
   stroke(dc, cx, cy - h, cx, cy + h + 1, lw, dim);
+  // The chevron: Windows' icon font's ChevronDown, else two strokes.
+  WCHAR face[LF_FACESIZE];
+  RECT chev = {xp + b, 0, xp + b + cw, b};
+  if (icon_font_face(face)) {
+    HFONT cf = CreateFontW(-px(f, 9), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                           CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, face);
+    HGDIOBJ old = SelectObject(dc, cf);
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, f->hover_shells ? g_fg : dim);
+    DrawTextW(dc, L"\xE70D", 1, &chev, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SelectObject(dc, old);
+    DeleteObject(cf);
+  } else {
+    int vx = xp + b + cw / 2, vy = b / 2 + px(f, 1), s = px(f, 4);
+    COLORREF vc = f->hover_shells ? g_fg : dim;
+    stroke(dc, vx - s, vy - s / 2, vx, vy + s / 2, lw, vc);
+    stroke(dc, vx, vy + s / 2, vx + s, vy - s / 2, lw, vc);
+  }
 
   // Ghostty's slogan or motto in the caption's empty part (below); off
   // with GHOSTTY_SLOGAN=false.
   // A hint from the Theme menu's key takes its place for a few seconds.
   const WCHAR* hint = theme_hint();
   if (hint) {
-    RECT m = {xp + b + px(f, 16), 0, end, b};
+    RECT m = {xp + b + cw + px(f, 16), 0, end, b};
     SetTextColor(dc, g_fg);
     DrawTextW(dc, hint, -1, &m,
               DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
@@ -279,7 +321,7 @@ void draw_bar(Frame* f, HDC dc, int width, int b) {
     // gets the slogan, else the motto, whichever fits whole with 6 cells
     // to spare, dim and centred; else it stays blank (many tabs, a narrow
     // window). It only fills what the tabs left empty.
-    RECT gap = {xp + b, 0, end, b};
+    RECT gap = {xp + b + cw, 0, end, b};
     TEXTMETRICW tm;
     GetTextMetricsW(dc, &tm);
     int room = gap.right - gap.left - 6 * tm.tmAveCharWidth;
@@ -598,6 +640,7 @@ static Window* new_pane(Frame* f, ghostty_surface_t from,
 
   ghostty_surface_config_s cfg = from ? ghostty_surface_inherited_config(from, context)
                                       : ghostty_surface_config_new();
+  if (g_pane_command) cfg.command = g_pane_command;  // new_tab_command's: this tab only
   cfg.platform_tag = GHOSTTY_PLATFORM_WINDOWS;
   cfg.platform.windows.hwnd = w->hwnd;
   cfg.userdata = w;
@@ -627,6 +670,15 @@ static void free_pane(Window* w) {
   DestroyWindow(w->hwnd);
   free(w->node);
   free(w);
+}
+
+// A new tab with `command` instead of the config's (the chevron's list, the
+// palette's "New tab: <shell>"): the default for other tabs stays as it is.
+Window* new_tab_command(Frame* f, ghostty_surface_t from, const char* command) {
+  g_pane_command = command;
+  Window* w = new_tab(f, from, GHOSTTY_SURFACE_CONTEXT_TAB);
+  g_pane_command = NULL;
+  return w;
 }
 
 // A new tab in f, after the selected one (or at the end): one pane.

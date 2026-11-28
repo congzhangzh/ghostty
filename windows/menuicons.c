@@ -124,6 +124,12 @@ static HBITMAP glyph_bitmap(WCHAR glyph, int size, COLORREF color) {
   return bmp;
 }
 
+bool icon_font_face(WCHAR* face) {
+  if (!icon_font()) return false;
+  wcscpy(face, g_face);
+  return true;
+}
+
 // Puts the icons on the window menu `m` of `hwnd` (its submenus too), made
 // again when the DPI or the menu's text colour changed. Before the menu shows,
 // and before the test pipe lists it.
