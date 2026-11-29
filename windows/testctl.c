@@ -298,6 +298,12 @@ static void cmd_list(Line* b) {
         f->slogan_shown == 2 ? "slogan" : f->slogan_shown == 1 ? "motto" : "none",
         f->reveal_on ? "true" : "false");
     put_rect(b, f->hwnd);
+    // Ghostty's icon: the class's (big, small) and the window's own (WM_SETICON).
+    put(b, ",\"icon\":{\"class\":%s,\"class_small\":%s,\"big\":%s,\"small\":%s}",
+        GetClassLongPtrW(f->hwnd, GCLP_HICON) ? "true" : "false",
+        GetClassLongPtrW(f->hwnd, GCLP_HICONSM) ? "true" : "false",
+        SendMessageW(f->hwnd, WM_GETICON, ICON_BIG, 0) ? "true" : "false",
+        SendMessageW(f->hwnd, WM_GETICON, ICON_SMALL, 0) ? "true" : "false");
     // The "?" button, on screen: the title bar's, or in full screen the
     // reveal bar's while it shows (it sits at the frame's client top-left);
     // there also its exit button ("exitfs", else null).

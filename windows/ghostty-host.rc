@@ -1,0 +1,6 @@
+// The host's resources (windows/build.sh compiles this with `zig rc` and links it in):
+// Ghostty's icon, id 1, for the window class (main.c), the taskbar, Alt+Tab, the
+// Start menu shortcut and "Open Ghostty here" (they show the exe's first icon).
+// Only the icon: dist/windows/ghostty.rc also carries a manifest (PerMonitorV2,
+// Common Controls v6), which would change DPI and dialog behaviour.
+1 ICON "ghostty.ico"
