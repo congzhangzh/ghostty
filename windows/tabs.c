@@ -1,4 +1,5 @@
 #include "host.h"
+#include <commctrl.h>
 
 static const char* g_pane_command;  // new_tab_command's command for the pane being made, else NULL
 
@@ -61,6 +62,43 @@ bool help_rect(Frame* f, RECT* r) {
   return true;
 }
 
+// The setup button, left of the "?" and as wide (setup.c: a uv/pip install
+// not set up yet). In the title bar only, not in the full screen reveal bar.
+bool setup_rect(Frame* f, RECT* r) {
+  RECT h;
+  if (f->reveal_painting || !help_rect(f, &h) || !setup_button_wanted()) return false;
+  int w = h.right - h.left;
+  SetRect(r, h.left - w, h.top, h.left, h.bottom);
+  return true;
+}
+
+// The setup button's tooltip, its rect kept where the button is.
+static void setup_tip_update(Frame* f, const RECT* r) {
+  if (!f->setup_tip) {
+    static bool inited;
+    if (!inited) {
+      INITCOMMONCONTROLSEX icc = {sizeof(icc), ICC_WIN95_CLASSES};
+      inited = InitCommonControlsEx(&icc);
+    }
+    f->setup_tip = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, NULL, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX,
+                                   CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, f->hwnd, NULL, NULL, NULL);
+    if (!f->setup_tip) return;
+    TOOLINFOW ti = {sizeof(ti)};
+    ti.uFlags = TTF_SUBCLASS;
+    ti.hwnd = f->hwnd;
+    ti.uId = 1;
+    ti.rect = *r;
+    ti.lpszText = (LPWSTR)tr(L"Add Ghostty to the Start menu and Explorer's right-click menu");
+    SendMessageW(f->setup_tip, TTM_ADDTOOLW, 0, (LPARAM)&ti);
+    return;
+  }
+  TOOLINFOW ti = {sizeof(ti)};
+  ti.hwnd = f->hwnd;
+  ti.uId = 1;
+  ti.rect = *r;
+  SendMessageW(f->setup_tip, TTM_NEWTOOLRECTW, 0, (LPARAM)&ti);
+}
+
 // The reveal bar's exit-full-screen button, right of its ?.
 bool exitfs_rect(Frame* f, RECT* r) {
   if (!f->reveal_painting) return false;
@@ -75,6 +113,7 @@ static int bar_end(Frame* f, int width) {
   if (!titlebar_active(f)) return width;
   RECT h;
   int help = help_rect(f, &h) ? h.right - h.left : 0;
+  if (setup_rect(f, &h)) help += h.right - h.left;  // the setup button left of it
   int end = width - f->buttons_w - help - px(f, 40);
   return end > 0 ? end : 0;
 }
@@ -153,6 +192,7 @@ BarHit bar_hit(Frame* f, int x, int y, int* index) {
   RECT help;
   POINT pt = {x, y};
   if (help_rect(f, &help) && PtInRect(&help, pt)) return HIT_HELP;
+  if (setup_rect(f, &help) && PtInRect(&help, pt)) return HIT_SETUP;
   if (exitfs_rect(f, &help) && PtInRect(&help, pt)) return HIT_EXITFS;
   if (b == 0 || y < 0 || y >= b || x < 0 || x >= end) return HIT_NONE;
   if (x >= xp + b + chev_w(b)) return HIT_NONE;  // after the chevron: the caption
@@ -272,6 +312,36 @@ void draw_bar(Frame* f, HDC dc, int width, int b) {
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, f->hover_help ? g_fg : dim);
     DrawTextW(dc, L"?", 1, &help, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+  }
+  // The setup button: Windows' icon font's "add to" glyph, else a drawn box
+  // with a plus; a tooltip says what it does.
+  RECT su;
+  if (setup_rect(f, &su)) {
+    if (f->hover_setup) fill(dc, su.left, su.top, su.right, su.bottom, hover);
+    COLORREF sc = f->hover_setup ? g_fg : dim;
+    WCHAR face[LF_FACESIZE];
+    if (icon_font_face(face)) {
+      HFONT sf = CreateFontW(-px(f, 12), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                             CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, face);
+      HGDIOBJ old = SelectObject(dc, sf);
+      SetBkMode(dc, TRANSPARENT);
+      SetTextColor(dc, sc);
+      DrawTextW(dc, L"\xECC8", 1, &su, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);  // AddTo
+      SelectObject(dc, old);
+      DeleteObject(sf);
+    } else {
+      int cx = (su.left + su.right) / 2, cy = (su.top + su.bottom) / 2, s = px(f, 5), g = px(f, 3);
+      stroke(dc, cx - s, cy - s, cx + s, cy - s, lw, sc);  // the box
+      stroke(dc, cx + s, cy - s, cx + s, cy + s, lw, sc);
+      stroke(dc, cx + s, cy + s, cx - s, cy + s, lw, sc);
+      stroke(dc, cx - s, cy + s, cx - s, cy - s, lw, sc);
+      stroke(dc, cx - g, cy, cx + g + 1, cy, lw, sc);  // the plus
+      stroke(dc, cx, cy - g, cx, cy + g + 1, lw, sc);
+    }
+    setup_tip_update(f, &su);
+  } else if (f->setup_tip) {
+    DestroyWindow(f->setup_tip);  // set up, or hidden: no button, no tooltip
+    f->setup_tip = NULL;
   }
   // The reveal bar's exit (full screen → window): two corners pointing in.
   RECT ex;

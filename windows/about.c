@@ -136,6 +136,34 @@ void show_whatsnew(HWND owner) {
   message(owner, title, *notes ? notes : "Nothing new in this test build.");
 }
 
+// The What's new message of a uv/pip install without +setup (setup.c
+// setup_offer_wanted): the notes (or a welcome) and then the offer, Yes = what
+// `ghostty +setup --yes` does, No = not now. Either answer is final.
+static void setup_offer(HWND parent, const char* notes) {
+  char title[128], text[8192];
+  snprintf(title, sizeof(title), notes ? "What's new in Ghostty for Windows %s" : "Welcome to Ghostty for Windows %s",
+           GHOSTTY_BUILD_TAG);
+  snprintf(text, sizeof(text),
+           "%s\n\nAdd Ghostty to the Start menu and to Explorer's right-click menu (\"Open Ghostty here\")?\n\n"
+           "Yes writes them, as `ghostty +setup` does; `ghostty +setup --remove` takes them away.",
+           notes ? notes : "Ghostty was installed with uv or pip, which add no Start menu entry.");
+  WCHAR* wt = utf8_to_utf16(title, -1);
+  WCHAR* wx = utf8_to_utf16(text, -1);
+  int r = wt && wx ? MessageBoxW(parent, wx, wt, MB_YESNO | MB_ICONQUESTION) : IDNO;
+  free(wt);
+  free(wx);
+  setup_offer_seen();
+  if (r != IDYES) {
+    test_event("{\"kind\":\"setup_offer\",\"ran\":false}");
+    return;
+  }
+  bool ok = setup_offer_run();
+  for (Frame* f = g_frames; f; f = f->next) layout(f);  // the title bar's setup button goes
+  if (!ok)
+    MessageBoxW(parent, tr(L"Ghostty could not write all of the Start menu and Explorer entries: `ghostty +doctor` says why."),
+                L"Ghostty", MB_OK | MB_ICONWARNING);
+}
+
 bool about_command(HWND hwnd, WPARAM wp) {
   switch (wp & 0xFFF0) {
     case IDM_ABOUT: show_about(hwnd); return true;
@@ -148,7 +176,7 @@ bool about_command(HWND hwnd, WPARAM wp) {
 
 // Once after an upgrade: What's new, if this build has notes and another
 // build was seen last (or none). The build is then recorded either way.
-void whatsnew_once(HWND owner) {
+void whatsnew_once(HWND parent) {
   if (g_batch) {  // not shown, and not marked seen: the next normal start shows it
     fprintf(stderr, "ghostty: batch mode: what's new not shown (whatsnew-seen.txt left as it is)\n");
     return;
@@ -167,12 +195,21 @@ void whatsnew_once(HWND owner) {
     seen[got] = 0;
     fclose(in);
   }
-  if (strcmp(seen, GHOSTTY_BUILD_TAG) == 0) return;
+  if (strcmp(seen, GHOSTTY_BUILD_TAG) == 0) {
+    // This build was seen: no What's new. A uv/pip install that has not
+    // answered the Start menu offer gets it once, as a welcome.
+    if (!(v && strcmp(v, "off") == 0) && setup_offer_wanted()) setup_offer(parent, NULL);
+    return;
+  }
   FILE* out = _wfopen(path, L"wb");
   if (out) {
     fputs(GHOSTTY_BUILD_TAG, out);
     fclose(out);
   }
   if (v && strcmp(v, "off") == 0) return;
-  if (*GHOSTTY_WHATSNEW) show_whatsnew(owner);
+  if (*GHOSTTY_WHATSNEW && !setup_offer_wanted()) {
+    show_whatsnew(parent);
+    return;
+  }
+  if (setup_offer_wanted()) setup_offer(parent, *GHOSTTY_WHATSNEW ? GHOSTTY_WHATSNEW : NULL);
 }

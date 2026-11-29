@@ -306,12 +306,12 @@ static void cmd_list(Line* b) {
     if (bar) f->reveal_painting = true;
     bool has_help = help_rect(f, &hr), has_exit = exitfs_rect(f, &er);
     if (bar) f->reveal_painting = false;
-    RECT pr, sr;
-    bool has_plus = plus_rect(f, &pr), has_shells = shells_rect(f, &sr);
-    const char* names[4] = {"help", "exitfs", "plus", "shells"};
-    bool has[4] = {has_help, has_exit, has_plus, has_shells};
-    RECT* rs[4] = {&hr, &er, &pr, &sr};
-    for (int k = 0; k < 4; k++) {
+    RECT pr, sr, ur;
+    bool has_plus = plus_rect(f, &pr), has_shells = shells_rect(f, &sr), has_setup = setup_rect(f, &ur);
+    const char* names[5] = {"help", "exitfs", "plus", "shells", "setup"};
+    bool has[5] = {has_help, has_exit, has_plus, has_shells, has_setup};
+    RECT* rs[5] = {&hr, &er, &pr, &sr, &ur};
+    for (int k = 0; k < 5; k++) {
       if (!has[k]) {
         put(b, ",\"%s\":null", names[k]);
         continue;

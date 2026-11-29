@@ -158,6 +158,30 @@ void titlebar_update(Frame* f) {
                         sizeof(dark));
 }
 
+// The setup button (a uv/pip install not set up yet): a click writes the
+// Start menu and Explorer entries, as `ghostty +setup --yes`; once that
+// worked, the button is gone from every window. A failure: one line why.
+void setup_button_pressed(Frame* f) {
+  bool ok = setup_button_click();
+  for (Frame* x = g_frames; x; x = x->next) layout(x);  // the tabs take its room back
+  if (!ok)
+    MessageBoxW(f->hwnd, tr(L"Ghostty could not write all of the Start menu and Explorer entries: `ghostty +doctor` says why."),
+                L"Ghostty", MB_OK | MB_ICONWARNING);
+}
+
+// Its right-click: "Don't show again".
+void setup_button_menu(Frame* f, int x, int y) {
+  HMENU m = CreatePopupMenu();
+  if (!m) return;
+  AppendMenuW(m, MF_STRING, 1, tr(L"Don't show again"));
+  SetForegroundWindow(f->hwnd);
+  int cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, x, y, 0, f->hwnd, NULL);
+  DestroyMenu(m);
+  if (cmd != 1) return;
+  setup_button_hide();
+  for (Frame* fr = g_frames; fr; fr = fr->next) layout(fr);
+}
+
 // The window menu (Windows' own items, with About and What's new) at a
 // screen point: from a right-click on the title bar or the tab bar, from
 // Alt+Space or a Shift+right-click in the terminal (full screen has no
@@ -265,9 +289,11 @@ Frame* front_frame(void) {
 static void track_bar_mouse(Frame* f, int x, int y) {
   int i;
   BarHit hit = bar_hit(f, x, y, &i);
-  bool close = hit == HIT_CLOSE, plus = hit == HIT_PLUS, shells = hit == HIT_SHELLS, help = hit == HIT_HELP;
+  bool close = hit == HIT_CLOSE, plus = hit == HIT_PLUS, shells = hit == HIT_SHELLS, help = hit == HIT_HELP,
+       setup = hit == HIT_SETUP;
   if (i != f->hover || close != f->hover_close || plus != f->hover_plus || shells != f->hover_shells ||
-      help != f->hover_help) {
+      help != f->hover_help || setup != f->hover_setup) {
+    f->hover_setup = setup;
     f->hover = i;
     f->hover_close = close;
     f->hover_plus = plus;
@@ -443,7 +469,7 @@ LRESULT CALLBACK frame_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_MOUSELEAVE:
       f->tracking = false;
       f->hover = -1;
-      f->hover_close = f->hover_plus = f->hover_shells = f->hover_help = false;
+      f->hover_close = f->hover_plus = f->hover_shells = f->hover_help = f->hover_setup = false;
       invalidate_bar(f);
       return 0;
     case WM_LBUTTONUP:
@@ -510,6 +536,9 @@ LRESULT CALLBACK frame_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
           shells_popup(f, p.x, p.y);
           break;
         }
+        case HIT_SETUP:  // a uv/pip install: write the Start menu and Explorer entries (setup.c)
+          setup_button_pressed(f);
+          break;
         case HIT_HELP:  // the cheat sheet, over the pane in front
           if (f->active >= 0) sheet_toggle(f->tabs[f->active]);
           break;
@@ -523,7 +552,13 @@ LRESULT CALLBACK frame_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_RBUTTONUP: {
       // A right-click in the tab bar (also full screen's): the window menu.
-      int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
+      int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp), i;
+      if (bar_hit(f, x, y, &i) == HIT_SETUP) {  // the setup button's own: Don't show again
+        POINT sp = {x, y};
+        ClientToScreen(hwnd, &sp);
+        setup_button_menu(f, sp.x, sp.y);
+        return 0;
+      }
       if (y >= 0 && y < bar_height(f)) {
         POINT sp = {x, y};
         ClientToScreen(hwnd, &sp);
