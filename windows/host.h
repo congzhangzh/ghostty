@@ -103,6 +103,7 @@ typedef enum {
   HIT_CLOSE,
   HIT_PLUS,
   HIT_SHELLS,  // the chevron right of the +: a list of shells for one new tab
+  HIT_SETUP,   // the setup button left of the "?" (a uv/pip install not set up yet)
   HIT_HELP,    // the "?" left of Windows' caption buttons: the overview
   HIT_EXITFS,  // the reveal bar's exit-full-screen button (reveal.c)
 } BarHit;
@@ -206,7 +207,8 @@ struct Frame {
   // The tab bar under the mouse: a tab (and whether its close button),
   // the new-tab button, or nothing.
   int hover;
-  bool hover_close, hover_plus, hover_shells, hover_help, hover_exitfs, tracking;
+  bool hover_close, hover_plus, hover_shells, hover_help, hover_setup, hover_exitfs, tracking;
+  HWND setup_tip;  // the setup button's tooltip (tabs.c)
   // Full screen's reveal bar (reveal.c): its window, shown, the dwell and
   // the time away (ms), shown until (a tick), and "being painted or hit
   // tested now" (bar_height then answers the bar's height).
@@ -447,6 +449,7 @@ bool icon_font_face(WCHAR* face);  // Segoe Fluent Icons / MDL2 Assets if there 
 // The tab bar's + and the chevron beside it, in client pixels (tabs.c), and
 // a new tab with a given command instead of the config's (one tab only).
 bool plus_rect(Frame* f, RECT* r);
+bool setup_rect(Frame* f, RECT* r);
 bool shells_rect(Frame* f, RECT* r);
 Window* new_tab_command(Frame* f, ghostty_surface_t from, const char* command);
 // The shells (shell.c): the Shell menu's list, the chevron's, the palette's.
@@ -456,6 +459,14 @@ const char* shell_cmd(int i);
 void shell_new_tab(Frame* f, int i);
 void shells_popup(Frame* f, int x, int y);
 bool cli_action_mode(int argc, char** argv, int* rc);  // upstream's +actions (setup.c)
+bool setup_offer_wanted(void);  // a uv/pip install without +setup: offer it once (setup.c)
+void setup_offer_seen(void);
+bool setup_offer_run(void);     // +setup --yes, silently
+bool setup_button_wanted(void);  // the title bar's setup button (tabs.c), same detection
+void setup_button_hide(void);    // "Don't show again"
+bool setup_button_click(void);   // +setup --yes; true when it all got written
+void setup_button_pressed(Frame* f);              // frame.c: the click, and its result
+void setup_button_menu(Frame* f, int x, int y);   // frame.c: Don't show again
 int present_doctor(char* out, size_t cap);             // dxgi.c
 WCHAR* stats_layout(Window* w, HDC dc, RECT rc, RECT* box);
 void present_stats(Window* w, HDC dc, RECT box, const WCHAR* text);

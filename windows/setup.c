@@ -83,7 +83,10 @@ static void out_init(void) {
   g_out = INVALID_HANDLE_VALUE;
 }
 
+static bool g_quiet;  // setup_offer_run: no output, no box
+
 static void say(const char* fmt, ...) {
+  if (g_quiet) return;
   char buf[2048];
   va_list ap;
   va_start(ap, fmt);
@@ -106,7 +109,7 @@ static void say(const char* fmt, ...) {
 // The message box, if the text went there (no console, no redirection: the
 // `ghostty` of `uv tool install` is a windowed launcher, as is a double click).
 static int box(const char* title, UINT flags) {
-  if (!g_box.len)
+  if (g_quiet || !g_box.len)
     return 0;
   WCHAR* ws = utf8_to_utf16(g_box.p, -1);
   WCHAR* wt = utf8_to_utf16(title, -1);
@@ -786,6 +789,100 @@ static int doctor_run(void) {
                                  : g_warn ? MB_ICONWARNING
                                           : MB_ICONINFORMATION));
   return g_bad ? 1 : 0;
+}
+
+// ---- the one-time offer for uv/pip installs (What's new, about.c) -----------------
+//
+// A Ghostty that `uv tool install` or pip put in a site-packages folder has
+// had no installer to write its Start menu entry and Explorer's: once, the
+// What's new message offers to run +setup --yes. Not for an installer's Ghostty,
+// not when +setup has run (or the entries are there anyway), never in batch
+// mode, and never again after either answer
+// (%LOCALAPPDATA%\ghostty\setup-offer-seen.txt).
+
+static bool offer_seen_path(WCHAR* out, size_t cap) { return host_path(L"setup-offer-seen.txt", out, cap); }
+
+// A uv/pip install (this exe in site-packages\ghostty_for_windows) with no
+// installer, no Ghostty shortcut and no "Open Ghostty here" entries.
+static bool pip_not_set_up(void) {
+  if (g_batch) return false;
+  WCHAR exe[MAX_PATH], low[MAX_PATH], p[MAX_PATH + 96];
+  if (!exe_path(exe, MAX_PATH)) return false;
+  wcscpy(low, exe);
+  _wcslwr(low);
+  if (!wcsstr(low, L"\\site-packages\\ghostty_for_windows\\")) return false;  // not a uv/pip install
+  WCHAR inst[MAX_PATH];
+  if (installer_present(inst, MAX_PATH)) return false;
+  if (shortcut_path(p, MAX_PATH + 96) && lnk_read(p).by != LNK_NONE) return false;  // a shortcut is there
+  for (int i = 0; i < 3; i++)
+    if (here_read(kRoots[i]).present) return false;  // so are Explorer's entries
+  return true;
+}
+
+bool setup_offer_wanted(void) {
+  WCHAR p[MAX_PATH + 96];
+  if (offer_seen_path(p, MAX_PATH + 96) && exists(p)) return false;
+  return pip_not_set_up();
+}
+
+// The title bar's setup button (tabs.c), beside the What's new offer: while
+// a uv/pip install is not set up, unless "Don't show again" was chosen
+// (setup-button-hidden.txt). Worked out once, again after a click.
+static int g_button = -1;
+
+static bool button_hidden_path(WCHAR* out, size_t cap) { return host_path(L"setup-button-hidden.txt", out, cap); }
+
+bool setup_button_wanted(void) {
+  if (g_button < 0) {
+    WCHAR p[MAX_PATH + 96];
+    g_button = !(button_hidden_path(p, MAX_PATH + 96) && exists(p)) && pip_not_set_up();
+  }
+  return g_button;
+}
+
+void setup_button_hide(void) {
+  WCHAR dir[MAX_PATH + 32], p[MAX_PATH + 96];
+  g_button = 0;
+  if (!host_path(NULL, dir, MAX_PATH + 32) || !button_hidden_path(p, MAX_PATH + 96)) return;
+  CreateDirectoryW(dir, NULL);
+  FILE* f = _wfopen(p, L"wb");
+  if (f) {
+    fputs("The title bar's setup button was hidden (Don't show again); `ghostty +setup` still works.\n", f);
+    fclose(f);
+  }
+  test_event("{\"kind\":\"setup_button\",\"what\":\"hidden\"}");
+}
+
+static void button_recheck(void) { g_button = -1; }
+
+bool setup_button_click(void) { return setup_offer_run(); }
+
+void setup_offer_seen(void) {
+  WCHAR dir[MAX_PATH + 32], p[MAX_PATH + 96];
+  if (!host_path(NULL, dir, MAX_PATH + 32) || !offer_seen_path(p, MAX_PATH + 96)) return;
+  CreateDirectoryW(dir, NULL);
+  FILE* f = _wfopen(p, L"wb");
+  if (f) {
+    fputs("The Start menu / Explorer offer for this uv or pip install was answered; `ghostty +setup` still works.\n",
+          f);
+    fclose(f);
+  }
+}
+
+// [Set up]: what `ghostty +setup --yes` does, silently. True when all of it was written.
+static void button_recheck(void);
+
+bool setup_offer_run(void) {
+  HRESULT co = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+  g_quiet = true;
+  int rc = setup_run(true, false);
+  g_quiet = false;
+  if (SUCCEEDED(co)) CoUninitialize();
+  button_recheck();  // the title bar's setup button: gone once it is set up
+  char e[64];
+  snprintf(e, sizeof(e), "{\"kind\":\"setup_offer\",\"ran\":true,\"ok\":%s}", rc == 0 ? "true" : "false");
+  test_event(e);
+  return rc == 0;
 }
 
 // ---- the entry points

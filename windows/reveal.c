@@ -81,7 +81,7 @@ static LRESULT CALLBACK reveal_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_MOUSELEAVE:
       f->hover = -1;
-      f->hover_close = f->hover_plus = f->hover_shells = f->hover_help = f->hover_exitfs = false;
+      f->hover_close = f->hover_plus = f->hover_shells = f->hover_help = f->hover_setup = f->hover_exitfs = false;
       InvalidateRect(h, NULL, FALSE);
       return 0;
     case WM_LBUTTONDOWN:
