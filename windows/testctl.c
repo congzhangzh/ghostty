@@ -530,10 +530,15 @@ static void menu_items(Line* b, HMENU m, int depth, bool* first) {
     mi.cch = 320;
     if (!GetMenuItemInfoW(m, (UINT)i, TRUE, &mi) || (mi.fType & MFT_SEPARATOR)) continue;
     char* t = utf16_to_utf8(text, -1);
-    put(b, "%s{\"id\":%u,\"depth\":%d,\"checked\":%s,\"grayed\":%s,\"icon\":%s,\"text\":", *first ? "" : ",",
-        mi.wID, depth, (mi.fState & MFS_CHECKED) ? "true" : "false",
-        (mi.fState & MFS_GRAYED) ? "true" : "false",
-        (INT_PTR)mi.hbmpItem > 11 ? "true" : "false");  // a bitmap, not an HBMMENU_* glyph (-1, 1..11)
+    // An icon: a real bitmap, not NULL and not an HBMMENU_* constant (-1, 1..11). Not a signed
+    // compare: a GDI handle is a 32-bit value, sign-extended on 64-bit Windows, so a real one
+    // can look negative (on real Windows, not on Wine). The handle goes in too, for evidence.
+    UINT_PTR hb = (UINT_PTR)mi.hbmpItem;
+    BITMAP bm;
+    bool icon = hb > 11 && hb != (UINT_PTR)-1 && GetObjectW(mi.hbmpItem, sizeof(bm), &bm) != 0;
+    put(b, "%s{\"id\":%u,\"depth\":%d,\"checked\":%s,\"grayed\":%s,\"icon\":%s,\"bitmap\":\"0x%llx\",\"text\":",
+        *first ? "" : ",", mi.wID, depth, (mi.fState & MFS_CHECKED) ? "true" : "false",
+        (mi.fState & MFS_GRAYED) ? "true" : "false", icon ? "true" : "false", (unsigned long long)hb);
     put_string(b, t ? t : "");
     put(b, "}");
     free(t);
