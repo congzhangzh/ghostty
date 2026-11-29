@@ -235,6 +235,21 @@ static double window_scale(HWND hwnd) {
   return dpi ? dpi / 96.0 : 1.0;
 }
 
+// Ghostty's icon (ghostty-host.rc) on the window, at its monitor's DPI:
+// the title bar's and the taskbar's / Alt+Tab's. The old ones go after.
+static void frame_icons(Frame* f, UINT dpi) {
+  HICON big = (HICON)LoadImageW(g_inst, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetricsForDpi(SM_CXICON, dpi),
+                                GetSystemMetricsForDpi(SM_CYICON, dpi), LR_DEFAULTCOLOR);
+  HICON small = (HICON)LoadImageW(g_inst, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetricsForDpi(SM_CXSMICON, dpi),
+                                  GetSystemMetricsForDpi(SM_CYSMICON, dpi), LR_DEFAULTCOLOR);
+  if (big) SendMessageW(f->hwnd, WM_SETICON, ICON_BIG, (LPARAM)big);
+  if (small) SendMessageW(f->hwnd, WM_SETICON, ICON_SMALL, (LPARAM)small);
+  if (big && f->icon_big) DestroyIcon(f->icon_big);
+  if (small && f->icon_small) DestroyIcon(f->icon_small);
+  if (big) f->icon_big = big;
+  if (small) f->icon_small = small;
+}
+
 Frame* new_frame(void) {
   Frame* f = calloc(1, sizeof(Frame));
   if (!f) return NULL;
@@ -250,6 +265,7 @@ Frame* new_frame(void) {
   }
   f->scale = window_scale(f->hwnd);
   SetWindowLongPtrW(f->hwnd, GWLP_USERDATA, (LONG_PTR)f);
+  frame_icons(f, GetDpiForWindow(f->hwnd));
   about_menu_add(f->hwnd);  // About and What's new in the window menu
   if (g_titlebar_tabs)  // WM_NCCALCSIZE again, now that frame_proc knows f
     SetWindowPos(f->hwnd, NULL, 0, 0, 0, 0,
@@ -425,6 +441,7 @@ LRESULT CALLBACK frame_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     case WM_DPICHANGED: {
       f->scale = HIWORD(wp) / 96.0;
+      frame_icons(f, HIWORD(wp));
       for (int i = 0; i < f->ntabs; i++) {
         Window* panes[64];
         int n = tab_panes(f->tabs[i]->tab, panes, 64);
@@ -603,6 +620,8 @@ LRESULT CALLBACK frame_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     case WM_NCDESTROY: {
       SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+      if (f->icon_big) DestroyIcon(f->icon_big);
+      if (f->icon_small) DestroyIcon(f->icon_small);
       quick_gone(f);
       for (Frame** p = &g_frames; *p; p = &(*p)->next)
         if (*p == f) {

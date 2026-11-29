@@ -362,7 +362,12 @@ int main(int argc, char** argv) {
   fc.lpfnWndProc = frame_proc;
   fc.hInstance = g_inst;
   fc.hCursor = LoadCursorW(NULL, IDC_ARROW);
-  fc.hIcon = LoadIconW(g_inst, MAKEINTRESOURCEW(1));
+  // Ghostty's icon (ghostty-host.rc), large and small; each window sets its
+  // own at its monitor's DPI too (frame.c frame_icons).
+  fc.hIcon = (HICON)LoadImageW(g_inst, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXICON),
+                               GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR);
+  fc.hIconSm = (HICON)LoadImageW(g_inst, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
+                                 GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR);
   fc.lpszClassName = kFrameClass;
   RegisterClassExW(&fc);
 

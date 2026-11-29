@@ -475,6 +475,9 @@ static int setup_run(bool yes, bool remove) {
       say("✅ \"Open Ghostty here\" on %s: %s\n", kRootNames[i],
           remove ? "removed" : "written");
   }
+  // Explorer and the Start menu keep icons in a cache: a shortcut written for an
+  // exe that had no icon before (builds before 20261128.5) would keep the blank one.
+  SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, NULL, NULL);
   if (!remove && !failed)
     say("Done. `ghostty +doctor` checks it; `ghostty +setup --remove` takes it "
         "away.\n");
@@ -625,6 +628,13 @@ static int doctor_run(void) {
   char gpu[512];
   int glevel = present_doctor(gpu, sizeof(gpu));
   check(glevel, "graphics", "%s", gpu);
+
+  // Ghostty's icon in the exe (the taskbar, Alt+Tab, the Start menu and Explorer show it).
+  UINT icons = ExtractIconExW(exe, -1, NULL, NULL, 0);
+  if (icons > 0)
+    check(0, "icon", "in the exe (%u)", icons);
+  else
+    check(2, "icon", "none in the exe: the taskbar shows a blank one; this build lacks its resources, reinstall");
 
   // ConPTY beside the exe.
   WCHAR dll[MAX_PATH + 32], oc[MAX_PATH + 32];

@@ -88,6 +88,10 @@ for c in "$here"/*.c; do
 		-c "$c" -o "$o"
 	objs+=("$o")
 done
+# The resources: Ghostty's icon (ghostty-host.rc), as a COFF object for the link.
+rcarch=$arch; [ "$arch" = aarch64 ] && rcarch=arm64
+zig rc /:output-format coff /:target "$rcarch" /i "$here/../dist/windows" /fo "$out/ghostty-host.res.obj" "$here/ghostty-host.rc"
+objs+=("$out/ghostty-host.res.obj")
 # The static library has C++ in it (glslang, spirv-cross, dear imgui), so
 # the link is a C++ link: zig c++ brings libc++.
 zig c++ -target "$arch-windows-gnu" "${opt[@]}" \

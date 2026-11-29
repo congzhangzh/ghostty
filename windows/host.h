@@ -209,6 +209,7 @@ struct Frame {
   int hover;
   bool hover_close, hover_plus, hover_shells, hover_help, hover_setup, hover_exitfs, tracking;
   HWND setup_tip;  // the setup button's tooltip (tabs.c)
+  HICON icon_big, icon_small;  // Ghostty's icon at this window's DPI (frame.c frame_icons)
   // Full screen's reveal bar (reveal.c): its window, shown, the dwell and
   // the time away (ms), shown until (a tick), and "being painted or hit
   // tested now" (bar_height then answers the bar's height).
