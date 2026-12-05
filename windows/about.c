@@ -55,6 +55,7 @@ void about_menu_add(HWND hwnd) {
   theme_menu_add(m);  // Theme ▸ (theme.c)
   font_menu_add(m);   // Font ▸ (font.c)
   shell_menu_add(m);  // Shell ▸ (shell.c)
+  drawing_menu_add(m);  // Drawing ▸ (drawing.c)
 }
 
 // Microsoft's ConPTY is used when its files are beside ghostty.exe (and

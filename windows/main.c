@@ -354,6 +354,7 @@ int main(int argc, char** argv) {
   int rc = 0;
   if (report_mode(&rc)) return rc;
   batch_init();
+  drawing_restart_wait();  // a restart from the Drawing menu: the old process ends first (drawing.c)
   if (buildinfo_mode(argc, argv)) return 0;
   if (setup_mode(argc, argv, &rc)) return rc;       // +setup, +doctor (setup.c)
   if (cli_action_mode(argc, argv, &rc)) return rc;  // upstream's +actions (setup.c)

@@ -561,6 +561,7 @@ static bool cmd_menu(const JObj* o, Line* b) {
     return false;
   }
   menu_icons_apply(m, f->hwnd);  // as the menu would show (menuicons.c)
+  drawing_menu_update(m, true);  // as WM_INITMENUPOPUP leaves it (drawing.c)
   // {"cmd":"menu","invoke":<id>}: as a click on that item (posted, so the
   // pipe answers first; its effect shows in "events"). {"cmd":"menu",
   // "open":true}: the window menu opens at its usual place (Alt+Space's),
