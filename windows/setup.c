@@ -793,6 +793,18 @@ static int doctor_run(void) {
   else
     check(0, "reports", "no hang or crash reports");
 
+  // Short stalls (stalls.c): 250 ms to 5 s without an answer from the UI.
+  int sday;
+  double slong;
+  int sall = stalls_count(&sday, &slong);
+  WCHAR slog[MAX_PATH + 64];
+  stalls_path(false, slog, MAX_PATH + 64);
+  if (sall)
+    check(sday >= 10 ? 1 : 0, "stalls", "%d short stall%s (250 ms to 5 s) in the last 24 hours, %d in %s (and .old), the longest %.0f ms",
+          sday, sday == 1 ? "" : "s", sall, u8(slog), slong);
+  else
+    check(0, "stalls", "no short stalls logged");
+
   say("%d problem%s, %d warning%s.\n", g_bad, g_bad == 1 ? "" : "s", g_warn,
       g_warn == 1 ? "" : "s");
   box("Ghostty doctor", MB_OK | (g_bad    ? MB_ICONERROR
