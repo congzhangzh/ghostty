@@ -1,0 +1,99 @@
+# Ghostty for Windows: the host's own strings in Japanese (ja). MACHINE-MADE translations:
+# corrections are welcome (windows/i18n/README.md says how).
+# One string per line: the English, a TAB, the translation. Lines that start with # are notes.
+# After an edit, run `python3 windows/i18n/gen.py` from the repository's root (it writes windows/i18n_table.h).
+
+About Ghostty for Windows…	Ghostty for Windows について…
+What's new…	新機能…
+Open config…	設定を開く…
+Reload config	設定を再読み込み
+Theme	テーマ
+Default (from my config)	既定（自分の設定から）
+# Font ▸ and Shell ▸ (font.c, shell.c).
+Font	フォント
+More fonts…	その他のフォント…
+Chinese / Japanese	中国語 / 日本語
+Automatic (by display language)	自動（表示言語による）
+Size	サイズ
+Reset size	サイズをリセット
+Shell	シェル
+For new tabs and windows	新しいタブとウィンドウ用
+Windows PowerShell	Windows PowerShell
+Command Prompt	コマンド プロンプト
+# The taskbar jump list (jumplist.c).
+# Drawing ▸ (drawing.c), the palette's "Drawing: …", the restart question.
+Drawing	描画
+How frames reach the screen	画面への表示方法
+Safe: through the processor (default)	安全：プロセッサ経由（既定）
+Balanced: DXGI	バランス：DXGI
+Fast: shared OpenGL/Direct3D	高速：OpenGL/Direct3D 共有
+not available: 	利用不可：
+Set by GHOSTTY_PRESENT	GHOSTTY_PRESENT で設定済み
+Takes effect at the next start	次回の起動時に有効
+Drawing: Safe	描画：安全
+Drawing: Balanced	描画：バランス
+Drawing: Fast	描画：高速
+How frames reach the screen, from the next start	画面への表示方法（次回の起動から）
+The new drawing takes effect when Ghostty starts again.	新しい描画方法は Ghostty の再起動後に有効になります。
+Restart Ghostty now? Its tabs close, and the programs in them.	今すぐ Ghostty を再起動しますか？タブとその中のプログラムは閉じられます。
+New window	新しいウィンドウ
+New tab	新しいタブ
+Recent folders	最近使用したフォルダー
+Add Ghostty to the Start menu and Explorer's right-click menu	Ghostty をスタート メニューとエクスプローラーの右クリック メニューに追加
+Don't show again	今後表示しない
+Ghostty could not write all of the Start menu and Explorer entries: `ghostty +doctor` says why.	Ghostty はスタート メニューとエクスプローラーの項目をすべては書き込めませんでした。理由は `ghostty +doctor` で確認できます。
+New tab: 	新しいタブ: 
+A new tab with this shell; the default stays	このシェルで新しいタブを開きます（既定は変わりません）
+More themes…	その他のテーマ…
+Auto (follow Windows)	自動（Windows に合わせる）
+Auto	自動
+Light	ライト
+Dark	ダーク
+Type a command, or a terminal's title	コマンドまたはターミナルのタイトルを入力
+Focus: 	移動: 
+Jump to this terminal	このターミナルへ移動
+Untitled	無題
+Exit full screen	全画面を終了
+Back to the window	ウィンドウに戻る
+Move the mouse to the top for tabs and ?, F11 to exit	上端にマウスを移動するとタブと ? が出ます。F11 で終了
+Quick Terminal key %ls is used by another app	クイックターミナルのキー %ls は別のアプリが使用中です
+Quick Terminal key %ls is used by Windows Terminal (its quake mode)	クイックターミナルのキー %ls は Windows Terminal が使用中です（その quake モード）
+Quick Terminal key %ls is ready	クイックターミナルのキー %ls が使えるようになりました
+%ls: this theme has no light/dark pair (Theme menu: pick a pair)	%ls: このテーマにはライト/ダークの組がありません（テーマメニューで組を選んでください）
+The text you are pasting may run commands. Paste it?	貼り付けるテキストはコマンドを実行する可能性があります。貼り付けますか？
+A program in the terminal wants to read the clipboard. Allow it?	ターミナル内のプログラムがクリップボードを読み取ろうとしています。許可しますか？
+A program in the terminal wants to set the clipboard. Allow it?	ターミナル内のプログラムがクリップボードに書き込もうとしています。許可しますか？
+Overview: every command and its key	一覧: すべてのコマンドとそのキー
+# The cheat sheet (sheet.c): groups and the host's own keys.
+Tabs	タブ
+Splits	分割
+Window & full screen	ウィンドウと全画面
+Clipboard & links	クリップボードとリンク
+Themes & config	テーマと設定
+Quick Terminal	クイックターミナル
+Help	ヘルプ
+Window menu	ウィンドウメニュー
+Open a link	リンクを開く
+Type a file's path	ファイルのパスを入力
+Drag & drop	ドラッグ＆ドロップ
+Light / Dark / Auto	ライト / ダーク / 自動
+Theme list	テーマ一覧
+This sheet	この一覧
+Stats overlay	統計オーバーレイ
+Esc, ? or a click: close	Esc・?・クリック: 閉じる
+Next Tab	次のタブ
+Previous Tab	前のタブ
+Command Palette	コマンドパレット
+Open Config	設定を開く
+Show or hide	表示・非表示
+Go to tab 1…9	タブ 1…9 へ移動
+# The palette strings po/ lacks (upstream added them after its last translation round).
+Prompt for a new title for the current window.	現在のウィンドウの新しいタイトルを入力します。
+Switch to Configured Appearance	設定の外観に切り替え
+Use the application appearance from the configuration.	設定にあるアプリの外観を使います。
+Switch to System Appearance	システムの外観に切り替え
+Use the system application appearance for this session.	このセッションではシステムのアプリ外観を使います。
+Switch to Light Appearance	ライトの外観に切り替え
+Use a light application appearance for this session.	このセッションではライトの外観を使います。
+Switch to Dark Appearance	ダークの外観に切り替え
+Use a dark application appearance for this session.	このセッションではダークの外観を使います。
