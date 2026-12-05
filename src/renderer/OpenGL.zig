@@ -105,6 +105,11 @@ const DxInterop = if (Device.api == .wgl) struct {
     deferred_since: ?std.Io.Timestamp = null,
     /// The next frame is read back: a held frame was waited on too long.
     force_readback: bool = false,
+    /// GHOSTTY_TEST_DXFAKE=1 (tests): the interop calls are DxFake's.
+    fake: bool = false,
+    /// GHOSTTY_TEST_NO_BACKPRESSURE=1 (tests): no draw is put off (the
+    /// behaviour before presentDeferred), to compare the lock counts.
+    no_backpressure: ?bool = null,
     /// Totals since start, for the host's stats (ghostty_frame_s).
     locks: u64 = 0,
     lock_ns: u64 = 0,
@@ -178,6 +183,12 @@ fn dxMake(self: *OpenGL, i: usize, tex: ?*anyopaque) bool {
     dx.fbo[i] = fbo;
     dx.hobj[i] = obj;
     dx.made = @intCast(i + 1);
+    if (dx.fake) {
+        // No D3D texture behind it: the renderbuffer gets its own storage.
+        const b = rb.bind() catch return false;
+        defer b.unbind();
+        b.storage(.rgba, @intCast(dx.width), @intCast(dx.height)) catch return false;
+    }
     var objs = [1]?*anyopaque{obj};
     if (f.lock(dx.hdev, 1, &objs) == 0) return false;
     defer _ = f.unlock(dx.hdev, 1, &objs);
@@ -197,6 +208,12 @@ fn dxRegister(self: *OpenGL, device: *anyopaque, tex: [2]?*anyopaque) bool {
         // called address 0 (a crash Wine found, forced, at a resize).
         const p = gl.wgl.getProcAddress;
         const open = p("wglDXOpenDeviceNV") orelse {
+            if (testEnv("GHOSTTY_TEST_DXFAKE")) {
+                log.warn("present: interop: no WGL_NV_DX_interop2; GHOSTTY_TEST_DXFAKE=1: no-op calls (tests only)", .{});
+                dx.fns = DxFake.fns;
+                dx.fake = true;
+                return self.dxRegisterWith(device, tex);
+            }
             log.warn("present: interop: no WGL_NV_DX_interop2 in this driver, reading frames back", .{});
             return false;
         };
@@ -215,6 +232,12 @@ fn dxRegister(self: *OpenGL, device: *anyopaque, tex: [2]?*anyopaque) bool {
         };
         dx.fns = fns;
     }
+    return self.dxRegisterWith(device, tex);
+}
+
+fn dxRegisterWith(self: *OpenGL, device: *anyopaque, tex: [2]?*anyopaque) bool {
+    if (comptime Device.api != .wgl) return false;
+    const dx = &self.dx;
     const f = dx.fns.?;
     dx.hdev = f.open(device) orelse {
         log.warn("present: interop: wglDXOpenDeviceNV failed (another GPU than GL's?), reading frames back", .{});
@@ -231,6 +254,41 @@ fn dxRegister(self: *OpenGL, device: *anyopaque, tex: [2]?*anyopaque) bool {
     log.info("present: interop: frames go into the host's D3D11 textures", .{});
     return true;
 }
+
+fn testEnv(name: [*:0]const u8) bool {
+    const v = std.c.getenv(name) orelse return false;
+    return std.mem.eql(u8, std.mem.span(v), "1");
+}
+
+/// GHOSTTY_TEST_DXFAKE=1, for tests where the driver has no
+/// WGL_NV_DX_interop2 (Wine, Mesa): the interop calls succeed and do
+/// nothing, so the path runs (registration, held frames, lock counts);
+/// frames go into plain renderbuffers, never into the host's textures.
+const DxFake = if (Device.api == .wgl) struct {
+    const fns: DxInterop.Fns = .{
+        .open = open,
+        .close = one1,
+        .register = register,
+        .unregister = one2,
+        .lock = one3,
+        .unlock = one3,
+    };
+    fn open(_: ?*anyopaque) callconv(.winapi) ?*anyopaque {
+        return @ptrFromInt(0x1000);
+    }
+    fn register(_: ?*anyopaque, _: ?*anyopaque, _: c_uint, _: c_uint, _: c_uint) callconv(.winapi) ?*anyopaque {
+        return @ptrFromInt(0x1000);
+    }
+    fn one1(_: ?*anyopaque) callconv(.winapi) c_int {
+        return 1;
+    }
+    fn one2(_: ?*anyopaque, _: ?*anyopaque) callconv(.winapi) c_int {
+        return 1;
+    }
+    fn one3(_: ?*anyopaque, _: c_int, _: [*]?*anyopaque) callconv(.winapi) c_int {
+        return 1;
+    }
+} else void;
 
 /// How often a put-off draw is tried again, and for how long at most.
 const defer_retry_ms: u64 = 4;
@@ -251,7 +309,12 @@ const defer_cap_ms: u64 = 100;
 pub fn presentDeferred(self: *OpenGL) bool {
     if (comptime Device.api != .wgl) return false;
     const dx = &self.dx;
-    if (!dx.ready or dx.held.load(.acquire) == 0) {
+    const off = dx.no_backpressure orelse off: {
+        const v = testEnv("GHOSTTY_TEST_NO_BACKPRESSURE");
+        dx.no_backpressure = v;
+        break :off v;
+    };
+    if (off or !dx.ready or dx.held.load(.acquire) == 0) {
         dx.deferred_since = null;
         return false;
     }
