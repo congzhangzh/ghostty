@@ -308,6 +308,13 @@ void write_clipboard_cb(void* ud, ghostty_clipboard_e which,
                                size_t len, bool confirm);
 void set_fullscreen(Frame* w, bool on);
 void start_reports(void);
+// The short-stall log (stalls.c): the main loop's stamps, the watcher, and
+// +doctor's count (all lines, the last 24 hours', the longest in ms).
+extern volatile uint64_t g_unit_qpc;
+extern volatile UINT g_unit_msg;
+void stalls_start(void);
+bool stalls_path(bool old, WCHAR* out, size_t cap);
+int stalls_count(int* day, double* longest);
 bool report_mode(int* rc);
 void stderr_guard_start(void);
 void stderr_guard_flush(DWORD ms);

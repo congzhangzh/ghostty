@@ -280,8 +280,18 @@ static const char* s_test_hang;
 static const char* s_test_crash;
 static const char* s_test_stderr;
 
-// One message from the loop; false for WM_QUIT.
+// One message from the loop; false for WM_QUIT. Stamped for the short-stall
+// log (stalls.c) while it runs.
+static bool loop_dispatch_one(MSG* msg);
 static bool loop_dispatch(MSG* msg) {
+  g_unit_msg = msg->message;
+  g_unit_qpc = qpc();
+  bool r = loop_dispatch_one(msg);
+  g_unit_qpc = 0;
+  return r;
+}
+
+static bool loop_dispatch_one(MSG* msg) {
   if (msg->message == WM_QUIT) return false;
   if (msg->message == WM_TIMER && msg->hwnd == NULL &&
       (s_test_hang || s_test_crash || s_test_stderr)) {
@@ -407,6 +417,7 @@ int main(int argc, char** argv) {
 
   ghostty_app_set_color_scheme(g_app, color_scheme_now());
   start_reports();
+  stalls_start();
   stats_start();
   testctl_start();  // only with GHOSTTY_TEST_CONTROL=1
   if (!new_window(NULL)) {
@@ -448,7 +459,12 @@ int main(int argc, char** argv) {
     DWORD timeout = INFINITE;
     int nh = frames_pending_wait(hs, ws, MAXIMUM_WAIT_OBJECTS - 1, &timeout);
     DWORD r = MsgWaitForMultipleObjectsEx((DWORD)nh, nh ? hs : NULL, timeout, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
-    if (r < WAIT_OBJECT_0 + (DWORD)nh) frame_pending_signaled(ws[r - WAIT_OBJECT_0]);
+    if (r < WAIT_OBJECT_0 + (DWORD)nh) {
+      g_unit_msg = 0;  // a frame presented (stalls.c)
+      g_unit_qpc = qpc();
+      frame_pending_signaled(ws[r - WAIT_OBJECT_0]);
+      g_unit_qpc = 0;
+    }
     for (int budget = 64; !quit && budget > 0 &&
                           PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE | PM_QS_INPUT | PM_QS_PAINT | PM_QS_SENDMESSAGE);
          budget--)
