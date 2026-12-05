@@ -1162,14 +1162,25 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
                 break :kitty @max(next -| now_ms, draw_interval_ms);
             };
 
+            // A draw the graphics API put off (presentDeferred) is a
+            // draw wake too, whichever comes first.
+            const retry_delay: ?u64 = if (comptime @hasDecl(GraphicsAPI, "presentRetryMs"))
+                self.api.presentRetryMs()
+            else
+                null;
+            const draw_delay: ?u64 = if (shader_delay) |s|
+                (if (retry_delay) |r| @min(s, r) else s)
+            else
+                retry_delay;
+
             // An update wake includes a draw, so it wins ties.
             if (kitty_delay) |k| {
-                if (shader_delay == null or k <= shader_delay.?) {
+                if (draw_delay == null or k <= draw_delay.?) {
                     return .{ .delay_ms = k, .kind = .update };
                 }
             }
 
-            if (shader_delay) |s| return .{ .delay_ms = s, .kind = .draw };
+            if (draw_delay) |d| return .{ .delay_ms = d, .kind = .draw };
 
             return null;
         }
@@ -1804,6 +1815,14 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
                 // mutex is released, because we can probably pause the
                 // display link at this point.
                 return true;
+            }
+
+            // The graphics API may put the draw off while the apprt has
+            // not taken its last frame yet (Windows interop: OpenGL
+            // presentDeferred). The rebuilt flags stay set, and
+            // animationWake brings the draw back shortly.
+            if (comptime @hasDecl(GraphicsAPI, "presentDeferred")) {
+                if (!sync and self.api.presentDeferred()) return false;
             }
             self.cells_rebuilt = false;
             self.images_rebuilt = false;

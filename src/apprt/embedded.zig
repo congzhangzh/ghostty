@@ -2025,6 +2025,14 @@ pub const CAPI = struct {
         /// Drawn into the host's shared texture `shared - 1` (interop);
         /// 0 otherwise.
         shared: u32 = 0,
+        /// Interop totals since the renderer started: shared textures
+        /// locked, time in the lock calls, draws put off because the host
+        /// had not taken the last frame, frames read back after waiting
+        /// too long for it.
+        interop_locks: u64 = 0,
+        interop_lock_ns: u64 = 0,
+        interop_deferred: u64 = 0,
+        interop_forced: u64 = 0,
     };
 
     const FrameMemory = if (renderer.Renderer.ExportedFrame == void)
@@ -2064,6 +2072,10 @@ pub const CAPI = struct {
             .gpu_wait_ns = memory.gpu_wait_ns,
             .readback_ns = memory.readback_ns,
             .shared = if (@hasField(@TypeOf(memory), "shared")) memory.shared else 0,
+            .interop_locks = if (@hasField(@TypeOf(memory), "interop_locks")) memory.interop_locks else 0,
+            .interop_lock_ns = if (@hasField(@TypeOf(memory), "interop_lock_ns")) memory.interop_lock_ns else 0,
+            .interop_deferred = if (@hasField(@TypeOf(memory), "interop_deferred")) memory.interop_deferred else 0,
+            .interop_forced = if (@hasField(@TypeOf(memory), "interop_forced")) memory.interop_forced else 0,
         };
         return true;
     }

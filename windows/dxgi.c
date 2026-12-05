@@ -529,6 +529,7 @@ void dxgi_repaint(Window* w) {
   }
   ID3D11Texture2D_Release(back);
   IDXGISwapChain1_Present((IDXGISwapChain1*)w->dxgi_chain, 0, 0);
+  w->tick_repaints++;
 }
 
 // A frame (BGRA, `stride` bytes a row) into the pane's swap chain. False:

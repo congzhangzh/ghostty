@@ -66,7 +66,6 @@ swap_window: SwapWindow = if (Device.api == .wgl) null else {},
 /// them when they change. Any failure: frames are read back as before.
 dx: DxInterop = if (Device.api == .wgl) .{} else {},
 
-
 /// The size of the last frame swapped into `swap_window`: a new size
 /// rebinds the context to the window first.
 swap_size: if (Device.api == .wgl) [2]usize else void = if (Device.api == .wgl) .{ 0, 0 } else {},
@@ -98,6 +97,19 @@ const DxInterop = if (Device.api == .wgl) struct {
     /// How many of rb/fbo/hobj exist (a failed registration frees only those).
     made: u2 = 0,
     next: u1 = 0,
+    /// Bit i: a frame drawn into texture i that the host has not let go
+    /// of yet (taken and freed, or dropped for a newer frame). The
+    /// frame's deinit clears it, on whichever thread frees it.
+    held: std.atomic.Value(u32) = .init(0),
+    /// Since when draws are put off for a held frame (presentDeferred).
+    deferred_since: ?std.Io.Timestamp = null,
+    /// The next frame is read back: a held frame was waited on too long.
+    force_readback: bool = false,
+    /// Totals since start, for the host's stats (ghostty_frame_s).
+    locks: u64 = 0,
+    lock_ns: u64 = 0,
+    deferred: u64 = 0,
+    forced: u64 = 0,
 
     const Fns = struct {
         open: *const fn (?*anyopaque) callconv(.winapi) ?*anyopaque,
@@ -220,6 +232,48 @@ fn dxRegister(self: *OpenGL, device: *anyopaque, tex: [2]?*anyopaque) bool {
     return true;
 }
 
+/// How often a put-off draw is tried again, and for how long at most.
+const defer_retry_ms: u64 = 4;
+const defer_cap_ms: u64 = 100;
+
+/// The interop path's back-pressure (called before a draw): true when the
+/// draw should be put off because the host has not let go of the last
+/// frame drawn into a shared texture. Drawing anyway locked, blitted and
+/// unlocked the other texture for a frame the screen never showed (the
+/// host presents only the newest), at the render rate, not the present
+/// rate: under heavy output many times a vsync. And the host's repaint
+/// (dxgi_repaint) copies the texture it presented last, which the
+/// renderer then wrote into. So: at most one lock per frame the host
+/// takes. animationWake tries a put-off draw again every
+/// `defer_retry_ms` (it draws the newest cells then). A host that takes
+/// no frame for `defer_cap_ms` (stalled, minimized): this draw goes on
+/// and is read back (no lock), which drops the held frame.
+pub fn presentDeferred(self: *OpenGL) bool {
+    if (comptime Device.api != .wgl) return false;
+    const dx = &self.dx;
+    if (!dx.ready or dx.held.load(.acquire) == 0) {
+        dx.deferred_since = null;
+        return false;
+    }
+    const now: std.Io.Timestamp = .now(global.io(), .awake);
+    if (dx.deferred_since) |since| {
+        if (since.durationTo(now).nanoseconds >= defer_cap_ms * std.time.ns_per_ms) {
+            dx.deferred_since = null;
+            dx.force_readback = true;
+            dx.forced += 1;
+            return false;
+        }
+    } else dx.deferred_since = now;
+    dx.deferred += 1;
+    return true;
+}
+
+/// A put-off draw is tried again in this many ms (animationWake).
+pub fn presentRetryMs(self: *const OpenGL) ?u64 {
+    if (comptime Device.api != .wgl) return null;
+    return if (self.dx.deferred_since != null) defer_retry_ms else null;
+}
+
 /// The interop path for this frame, or null (read it back).
 fn dxPresent(self: *OpenGL, target: Target) !?ExportedFrame {
     if (comptime Device.api != .wgl) return null;
@@ -239,12 +293,19 @@ fn dxPresent(self: *OpenGL, target: Target) !?ExportedFrame {
             _ = self.dxRegister(device.?, tex);
     }
     if (!dx.ready) return null;
+    if (dx.force_readback) {
+        dx.force_readback = false;
+        return null;
+    }
     // A new size: the host makes new textures; read back meanwhile.
     if (w != target.width or h != target.height) return null;
     const t0: std.Io.Timestamp = .now(io, .awake);
     const idx = dx.next;
     var obj = [1]?*anyopaque{dx.hobj[idx]};
-    if (dx.fns.?.lock(dx.hdev, 1, &obj) == 0) {
+    const locked = dx.fns.?.lock(dx.hdev, 1, &obj);
+    dx.locks += 1;
+    dx.lock_ns += @intCast(@max(0, t0.durationTo(.now(io, .awake)).nanoseconds));
+    if (locked == 0) {
         log.warn("present: interop: lock failed, reading frames back", .{});
         self.dxRelease();
         return null;
@@ -266,13 +327,18 @@ fn dxPresent(self: *OpenGL, target: Target) !?ExportedFrame {
     gl.glad.context.Flush.?();
     dx.next ^= 1;
     const t1: std.Io.Timestamp = .now(io, .awake);
+    const pixels = try self.alloc.alloc(u8, 0);
+    // Held until the host lets go of it (Memory.deinit), not before:
+    // a frame that never leaves here must not hold the texture.
+    _ = dx.held.fetchOr(@as(u32, 1) << idx, .acq_rel);
     return .{ .memory = .{
         .width = w,
         .height = h,
-        .pixels = try self.alloc.alloc(u8, 0),
+        .pixels = pixels,
         .alloc = self.alloc,
         .readback_ns = @intCast(@max(0, t0.durationTo(t1).nanoseconds)),
         .shared = @as(u32, idx) + 1,
+        .held = &dx.held,
     } };
 }
 
@@ -588,6 +654,25 @@ pub fn present(
     target: Target,
     presentation_health: rendererpkg.Health,
 ) !ExportedFrame {
+    var frame = try self.presentFrame(target, presentation_health);
+    // The interop totals go with every frame, whatever its path.
+    if (comptime Device.api == .wgl) switch (frame) {
+        .memory => |*m| {
+            m.interop_locks = self.dx.locks;
+            m.interop_lock_ns = self.dx.lock_ns;
+            m.interop_deferred = self.dx.deferred;
+            m.interop_forced = self.dx.forced;
+        },
+        else => {},
+    };
+    return frame;
+}
+
+fn presentFrame(
+    self: *OpenGL,
+    target: Target,
+    presentation_health: rendererpkg.Health,
+) !ExportedFrame {
     // We only export DMABUFs when the apprt can present them.
     // Otherwise, use CPU buffers. Windows has no DMABUFs at all.
     if ((comptime Device.api == .egl) and presentation_health == .healthy) {
@@ -698,9 +783,20 @@ pub const ExportedFrame = union(enum) {
         /// The interop path: drawn into the host's shared texture
         /// `shared - 1`, no pixels; 0 otherwise.
         shared: u32 = 0,
+        /// The interop path: the renderer's held bits (DxInterop.held);
+        /// this frame's bit is cleared when it is freed.
+        held: ?*std.atomic.Value(u32) = null,
+        /// The interop totals at this frame (DxInterop).
+        interop_locks: u64 = 0,
+        interop_lock_ns: u64 = 0,
+        interop_deferred: u64 = 0,
+        interop_forced: u64 = 0,
 
         pub fn deinit(self: Memory) void {
             self.alloc.free(self.pixels);
+            if (self.held) |h| if (self.shared > 0) {
+                _ = h.fetchAnd(~(@as(u32, 1) << @intCast(self.shared - 1)), .release);
+            };
         }
     };
 
