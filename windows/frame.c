@@ -358,9 +358,13 @@ LRESULT CALLBACK frame_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_NCHITTEST:
       if (titlebar_active(f)) return titlebar_hit(f, wp, lp);
       break;
+    case WM_INITMENUPOPUP:
+      // Drawing ▸: whether Fast can run is probed when the menu opens, not at start (drawing.c).
+      drawing_menu_update(GetSystemMenu(hwnd, FALSE), true);
+      break;
     case WM_SYSCOMMAND:
       if (about_command(hwnd, wp) || theme_command(hwnd, wp) || font_command(hwnd, wp) ||
-          shell_command(hwnd, wp))
+          shell_command(hwnd, wp) || drawing_command(hwnd, wp))
         return 0;
       break;
     // Windows' caption buttons when DwmDefWindowProc did not take the click:

@@ -279,6 +279,16 @@ void handle_key(Window* w, UINT msg, WPARAM vk, LPARAM lp);
 void handle_char(Window* w, WCHAR ch);
 bool ime_message(Window* w, UINT msg, WPARAM wp, LPARAM lp, LRESULT* out);
 void present_mode_resolve(void);
+enum { PRESENT_FROM_DEFAULT, PRESENT_FROM_MENU, PRESENT_FROM_ENV };
+int present_source(void);                          // where the present mode came from (dxgi.c)
+bool present_probed(void);                         // the GL probe has run
+bool present_fast_available(const char** why);    // interop can run (probes once)
+int drawing_saved(void);                           // the Drawing menu's choice: 0..2, -1 none (drawing.c)
+void drawing_menu_add(HMENU sys);
+void drawing_menu_update(HMENU sys, bool probe);
+bool drawing_command(HWND hwnd, WPARAM wp);
+void drawing_choose(HWND parent, int i);
+void drawing_restart_wait(void);
 bool present_dxgi_wanted(void);
 bool dxgi_present(Window* w, const uint8_t* bgra, UINT width, UINT height, UINT stride);
 void dxgi_pane_gone(Window* w);

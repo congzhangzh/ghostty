@@ -125,8 +125,49 @@ static bool interop_forced(void) {
   return v && strcmp(v, "1") == 0;
 }
 
+static int g_source = PRESENT_FROM_DEFAULT;
+
+int present_source(void) { return g_source; }
+
+bool present_probed(void) { return g_gl.probed; }
+
+// Fast (interop) can run: the driver offers it (probed once), or a test forces it.
+bool present_fast_available(const char** why) {
+  probe_gl();
+  if (why) *why = g_gl.why;
+  return g_gl.interop || interop_forced();
+}
+
+// The Drawing menu's choice (drawing.c), for the core: in the CRT's copy of
+// the environment (the core reads it with getenv), not in the process's own
+// block, so the shells and a restarted Ghostty do not inherit it (a restart
+// would take it for the user's GHOSTTY_PRESENT).
+static void from_menu(const char* mode) {
+  char e[64];
+  snprintf(e, sizeof(e), "GHOSTTY_PRESENT=%s", mode);
+  _putenv(e);
+  SetEnvironmentVariableW(L"GHOSTTY_PRESENT", NULL);
+}
+
 void present_mode_resolve(void) {
   const char* v = getenv("GHOSTTY_PRESENT");
+  if (v && *v) g_source = PRESENT_FROM_ENV;
+  int saved = drawing_saved();
+  if ((!v || !*v) && saved > 0) {
+    if (saved == 2 && !present_fast_available(NULL)) {
+      fprintf(stderr, "ghostty: present: the Drawing menu's Fast is not available (%s): readback\n",
+              g_gl.why ? g_gl.why : "?");
+    } else {
+      g_source = PRESENT_FROM_MENU;
+      from_menu(saved == 1 ? "dxgi" : "interop");
+      fprintf(stderr, "ghostty: present: %s (the Drawing menu)\n", saved == 1 ? "dxgi" : "interop");
+      v = getenv("GHOSTTY_PRESENT");
+    }
+  } else if ((!v || !*v) && saved == 0) {
+    g_source = PRESENT_FROM_MENU;
+    fprintf(stderr, "ghostty: present: readback (the Drawing menu)\n");
+    return;
+  }
   if (!v || !*v) {
     // The default is readback again (2026-12-05): frames read back into CPU
     // memory and painted with GDI, no D3D11 device, no shared textures, no
@@ -152,6 +193,7 @@ void present_mode_resolve(void) {
   } else {
     fprintf(stderr, "ghostty: present: interop unavailable: %s; using swap\n", g_gl.why);
     _putenv("GHOSTTY_PRESENT=swap");
+    if (g_source == PRESENT_FROM_MENU) SetEnvironmentVariableW(L"GHOSTTY_PRESENT", NULL);
   }
 }
 
@@ -161,7 +203,9 @@ void present_mode_resolve(void) {
 int present_doctor(char* out, size_t cap) {
   probe_gl();
   const char* v = getenv("GHOSTTY_PRESENT");
-  const char* path = v && *v ? v : "readback";
+  static const char* const menu_modes[3] = {"readback", "dxgi", "interop"};
+  int saved = drawing_saved();
+  const char* path = v && *v ? v : saved >= 0 ? menu_modes[saved] : "readback";
   bool dxgi = strcmp(path, "dxgi") == 0 || strcmp(path, "interop") == 0;
   bool dev = dxgi ? device_ready() : true;
   bool mesa = strstr(g_gl.renderer, "llvmpipe") || strcmp(ghostty_windows_gl_driver(), "mesa") == 0;
@@ -170,7 +214,7 @@ int present_doctor(char* out, size_t cap) {
     return 2;
   }
   snprintf(out, cap, "%s (%s); frames: %s%s%s%s%s%s", g_gl.renderer, g_gl.vendor, path,
-           v && *v ? " (GHOSTTY_PRESENT)" : " (the default)", !g_gl.interop && g_gl.why ? "; no interop: " : "",
+           v && *v ? " (GHOSTTY_PRESENT)" : saved >= 0 ? " (the Drawing menu)" : " (the default)", !g_gl.interop && g_gl.why ? "; no interop: " : "",
            !g_gl.interop && g_gl.why ? g_gl.why : "", dxgi && g_adapter[0] ? "; DXGI on " : "",
            dxgi && g_adapter[0] ? g_adapter : "");
   if (dxgi && !dev) {

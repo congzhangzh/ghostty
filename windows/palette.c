@@ -123,6 +123,17 @@ static void items_load(Frame* f) {
     snprintf(action, sizeof(action), "host:shell:%d", i);
     items_add(title, tr(L"A new tab with this shell; the default stays"), action, 0);
   }
+  // The Drawing menu's choices (drawing.c): "host:drawing:<i>", for the next
+  // start; none while GHOSTTY_PRESENT decides, Fast only where it can run.
+  if (present_source() != PRESENT_FROM_ENV) {
+    static const WCHAR* const titles[3] = {L"Drawing: Safe", L"Drawing: Balanced", L"Drawing: Fast"};
+    for (int i = 0; i < 3; i++) {
+      if (i == 2 && !present_fast_available(NULL)) continue;
+      char action[32];
+      snprintf(action, sizeof(action), "host:drawing:%d", i);
+      items_add(tr(titles[i]), tr(L"How frames reach the screen, from the next start"), action, 0);
+    }
+  }
   // The open terminals, to jump to (macOS: "Focus: <title>").
   for (Frame* f = g_frames; f; f = f->next)
     for (int i = 0; i < f->ntabs; i++) {
@@ -250,6 +261,8 @@ static void pal_run(void) {
   SetFocus(w->hwnd);
   if (action && strncmp(action, "host:shell:", 11) == 0)
     shell_new_tab(f, atoi(action + 11));  // after this tab, the default unchanged (shell.c)
+  else if (action && strncmp(action, "host:drawing:", 13) == 0)
+    drawing_choose(f->hwnd, atoi(action + 13));  // the next start's drawing (drawing.c)
   else if (action && w->surface)
     ghostty_surface_binding_action(w->surface, action, strlen(action));
   free(action);
