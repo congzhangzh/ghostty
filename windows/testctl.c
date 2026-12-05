@@ -945,7 +945,8 @@ static DWORD WINAPI ctl_main(void* arg) {
       return 0;
     }
     bool connected = ConnectNamedPipe(p, NULL) || GetLastError() == ERROR_PIPE_CONNECTED;
-    if (connected && pipe_client_same_user(p)) {
+    // It types into shells and runs actions: no client below this Ghostty's rights (statsipc.c).
+    if (connected && pipe_client_same_user(p) && pipe_client_not_lower(p, "test-control pipe")) {
       size_t have = 0;
       DWORD n;
       while (ReadFile(p, buf + have, (DWORD)(CTL_MAX_LINE - have), &n, NULL) && n) {

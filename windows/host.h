@@ -384,6 +384,8 @@ void put_string(Line* b, const char* s);
 void stats_json(Line* b);
 bool pipe_security(SECURITY_ATTRIBUTES* sa);
 bool pipe_client_same_user(HANDLE pipe);
+bool process_raised(HANDLE process, bool* raised);  // elevated or high integrity (statsipc.c)
+bool pipe_client_not_lower(HANDLE pipe, const char* name);  // no client below this Ghostty's rights
 #define WM_GHOSTTY_TESTCTL (WM_APP + 3)  // a test-control request (testctl.c)
 void testctl_start(void);
 bool ctl_client_mode(int argc, char** argv, int* rc);

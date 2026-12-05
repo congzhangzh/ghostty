@@ -260,6 +260,61 @@ bool pipe_security(SECURITY_ATTRIBUTES* sa) {
   return true;
 }
 
+// A process above a plain user's rights: elevated (an administrator's full
+// token, UAC's "Run as administrator") or of a high (or higher) integrity
+// level. *raised is set only when the token could be read (false: unknown,
+// which the callers take as the side that refuses).
+bool process_raised(HANDLE process, bool* raised) {
+  HANDLE t = NULL;
+  if (!OpenProcessToken(process, TOKEN_QUERY, &t)) return false;
+  TOKEN_ELEVATION e = {0};
+  DWORD size = 0;
+  bool ok = GetTokenInformation(t, TokenElevation, &e, sizeof(e), &size) != FALSE;
+  bool high = false;
+  union {
+    TOKEN_MANDATORY_LABEL l;
+    BYTE bytes[64];  // the label and its SID; a union so it is aligned (as TokenUserBuf)
+  } il;
+  if (ok && GetTokenInformation(t, TokenIntegrityLevel, &il, sizeof(il), &size)) {
+    PSID sid = il.l.Label.Sid;
+    UCHAR n = *GetSidSubAuthorityCount(sid);
+    high = n > 0 && *GetSidSubAuthority(sid, n - 1) >= SECURITY_MANDATORY_HIGH_RID;
+  }
+  CloseHandle(t);
+  if (!ok) return false;
+  *raised = e.TokenIsElevated || high;
+  return true;
+}
+
+// For the pipes that run commands or type into shells (the open pipe, the
+// test pipe): a client with fewer rights than this Ghostty is refused. An
+// elevated Ghostty serves only elevated clients of its user; a process of the
+// same user at medium integrity (Explorer's jump list, any program) would
+// otherwise get an elevated shell without UAC asking. Its clicks then open
+// windows of their own, at their own rights. A client whose rights cannot be
+// read counts as lower. Said on stderr, with the pipe's name.
+// GHOSTTY_TEST_CLIENT_LOWER=1 (tests only) takes every client as lower: it
+// can only refuse more, never let one in.
+bool pipe_client_not_lower(HANDLE pipe, const char* name) {
+  static int self = -1;  // 1 raised, 0 not, -1 not read yet
+  bool raised = true;
+  if (self < 0) self = process_raised(GetCurrentProcess(), &raised) ? raised : 1;
+  const char* v = getenv("GHOSTTY_TEST_CLIENT_LOWER");
+  bool forced = v && strcmp(v, "1") == 0;
+  if (!self && !forced) return true;
+  ULONG pid = 0;
+  HANDLE proc = NULL;
+  bool client_raised = false;
+  bool ok = !forced && GetNamedPipeClientProcessId(pipe, &pid) &&
+            (proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) &&
+            process_raised(proc, &client_raised) && client_raised;
+  if (proc) CloseHandle(proc);
+  if (!ok)
+    fprintf(stderr, "ghostty: %s: a client (pid %lu) with fewer rights than this %sGhostty: refused%s\n", name, pid,
+            self ? "elevated " : "", forced ? " (GHOSTTY_TEST_CLIENT_LOWER=1)" : "");
+  return ok;
+}
+
 // The client of a pipe runs as this user (g_ipc.user is set by
 // stats_ipc_start; the test pipe fills it itself when that one is off).
 bool pipe_client_same_user(HANDLE pipe) {
