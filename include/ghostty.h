@@ -539,6 +539,14 @@ typedef struct {
   // Windows, zero-copy: drawn into the host's shared texture `shared - 1`
   // (ghostty_surface_set_shared_textures), no pixels; 0 otherwise.
   uint32_t shared;
+  // Windows, zero-copy: totals since the renderer started: shared textures
+  // locked (wglDXLockObjectsNV), nanoseconds in those calls, draws put off
+  // because the host had not taken the last frame, and frames read back
+  // after waiting too long for it. The host's stats take differences.
+  uint64_t interop_locks;
+  uint64_t interop_lock_ns;
+  uint64_t interop_deferred;
+  uint64_t interop_forced;
 } ghostty_frame_s;
 
 typedef enum {

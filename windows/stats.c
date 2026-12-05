@@ -64,6 +64,17 @@ static void frame_tick(Frame* f, double dt_ms) {
     w->readback_avg_ms = w->tick_frames ? w->tick_readback_ms / w->tick_frames : 0;
     w->wait_avg_ms = w->tick_frames ? w->tick_wait_ms / w->tick_frames : 0;
     w->present_avg_ms = w->tick_frames ? w->tick_present_ms / w->tick_frames : 0;
+    // Interop: the renderer's totals since the last period, per second.
+    uint64_t ix[4] = {w->ix_locks, w->ix_lock_ns, w->ix_deferred, w->ix_forced};
+    uint64_t d[4];
+    for (int k = 0; k < 4; k++) d[k] = ix[k] >= w->ix_prev[k] ? ix[k] - w->ix_prev[k] : 0;
+    memcpy(w->ix_prev, ix, sizeof(ix));
+    w->ix_locks_s = dt_ms > 0 ? d[0] * 1000.0 / dt_ms : 0;
+    w->ix_lock_avg_ms = d[0] ? d[1] / 1e6 / d[0] : 0;
+    w->ix_deferred_s = dt_ms > 0 ? d[2] * 1000.0 / dt_ms : 0;
+    w->ix_forced_s = dt_ms > 0 ? d[3] * 1000.0 / dt_ms : 0;
+    w->repaints_s = dt_ms > 0 ? w->tick_repaints * 1000.0 / dt_ms : 0;
+    w->tick_repaints = 0;
     w->tick_wait_ms = w->tick_present_ms = 0;
     w->tick_frames = 0;
     w->tick_swizzle_ms = w->tick_blit_ms = 0;
@@ -149,11 +160,15 @@ void stats_json(Line* b0) {
           ",\"fps\":%.1f,\"key_ms\":%.1f,\"gpu_wait_ms\":%.3f,"
           "\"readback_ms\":%.3f,\"swizzle_ms\":%.3f,"
           "\"blit_ms\":%.3f,\"wait_ms\":%.3f,\"present_ms\":%.3f,\"overlay_frames\":%llu,\"frame\":[%u,%u],\"grid\":[%u,%u],"
-          "\"cell\":[%u,%u]}",
+          "\"cell\":[%u,%u],\"repaints_s\":%.1f,\"interop\":{\"locks_s\":%.1f,\"lock_ms\":%.3f,\"deferred_s\":%.1f,"
+          "\"forced_s\":%.1f,\"locks\":%llu,\"deferred\":%llu,\"forced\":%llu}}",
           w->fps, w->latency_ms, w->gpu_wait_avg_ms, w->readback_avg_ms,
           w->swizzle_avg_ms, w->blit_avg_ms, w->wait_avg_ms, w->present_avg_ms,
           (unsigned long long)w->overlay_frames, w->frame_w,
-          w->frame_h, sz.columns, sz.rows, sz.cell_width_px, sz.cell_height_px);
+          w->frame_h, sz.columns, sz.rows, sz.cell_width_px, sz.cell_height_px, w->repaints_s,
+          w->ix_locks_s, w->ix_lock_avg_ms, w->ix_deferred_s, w->ix_forced_s,
+          (unsigned long long)w->ix_locks, (unsigned long long)w->ix_deferred,
+          (unsigned long long)w->ix_forced);
     }
     put(&b, "]}");
   }
@@ -265,6 +280,14 @@ WCHAR* stats_layout(Window* w, HDC dc, RECT rc, RECT* box) {
              "wait     %5.2f ms   for room in the flip queue, per frame\n"
              "present  %5.2f ms   %s + Present, per frame\n",
              w->wait_avg_ms, w->present_avg_ms, interop ? "GPU copy" : "upload");
+  used = strlen(text);
+  if (interop)
+    snprintf(text + used, sizeof(text) - used,
+             "locks    %5.1f /s   %.3f ms each; draws put off %.0f /s, read back %.0f /s\n",
+             w->ix_locks_s, w->ix_lock_avg_ms, w->ix_deferred_s, w->ix_forced_s);
+  used = strlen(text);
+  if (w->dxgi && w->repaints_s > 0)
+    snprintf(text + used, sizeof(text) - used, "repaint  %5.1f /s   the last frame again (overlay)\n", w->repaints_s);
   else
     snprintf(text + used, sizeof(text) - used,
              "swizzle  %5.2f ms   RGBA to BGRA, per frame\n"

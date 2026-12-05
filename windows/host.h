@@ -161,6 +161,16 @@ struct Window {
   UINT shared_w, shared_h;
   uint64_t interop_frames;
   int last_shared;          // the shared texture last presented, -1 none
+  // The renderer's interop totals at its last frame (ghostty_frame_s:
+  // locks, ns in them, draws put off, frames read back after a wait), the
+  // totals at the last stats period, and the rates over it (stats.c).
+  uint64_t ix_locks, ix_lock_ns, ix_deferred, ix_forced;
+  uint64_t ix_prev[4];
+  double ix_locks_s, ix_lock_avg_ms, ix_deferred_s, ix_forced_s;
+  // dxgi_repaint's presents (Present(0, 0), no new frame): this period's
+  // count and the last period's rate.
+  uint32_t tick_repaints;
+  double repaints_s;
   // The size the host last gave the surface, and whether a frame has been
   // shown yet: the first one must have that size (paint.c take_frame).
   uint32_t set_w, set_h;

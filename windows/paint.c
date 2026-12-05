@@ -6,6 +6,13 @@
 void take_frame(Window* w) {
   ghostty_frame_s f = {0};  // zeroed: a lib older than this header leaves its new fields (shared) alone
   if (!ghostty_surface_take_frame(w->surface, &f)) return;
+  // The interop totals come with every frame (0 from a lib without them).
+  if (f.interop_locks || f.interop_deferred || f.interop_forced) {
+    w->ix_locks = f.interop_locks;
+    w->ix_lock_ns = f.interop_lock_ns;
+    w->ix_deferred = f.interop_deferred;
+    w->ix_forced = f.interop_forced;
+  }
 
   // A new pane's first frame must be at the size the host gave it. The
   // renderer can draw one before that, at the surface's starting size and
