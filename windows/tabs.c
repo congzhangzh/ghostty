@@ -1,7 +1,8 @@
 #include "host.h"
 #include <commctrl.h>
 
-static const char* g_pane_command;  // new_tab_command's command for the pane being made, else NULL
+char* g_pane_cwd;            // the next pane's folder (a dropped folder, opentab.c), else NULL
+const char* g_pane_command;  // the next pane's command (new_tab_command, opentab.c), else NULL
 
 static WCHAR* marked_title(Window* w, const WCHAR* title);  // the bell's mark, below
 
@@ -711,6 +712,7 @@ static Window* new_pane(Frame* f, ghostty_surface_t from,
   ghostty_surface_config_s cfg = from ? ghostty_surface_inherited_config(from, context)
                                       : ghostty_surface_config_new();
   if (g_pane_command) cfg.command = g_pane_command;  // new_tab_command's: this tab only
+  if (g_pane_cwd) cfg.working_directory = g_pane_cwd;  // a dropped folder (main.c), a jump list's (opentab.c)
   cfg.platform_tag = GHOSTTY_PLATFORM_WINDOWS;
   cfg.platform.windows.hwnd = w->hwnd;
   cfg.userdata = w;

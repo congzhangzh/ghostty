@@ -426,6 +426,7 @@ LRESULT CALLBACK frame_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       }
       break;
     case WM_ACTIVATE:
+      if (LOWORD(wp) != WA_INACTIVE && !f->quick) g_last_frame = f;  // a jump list's new tab goes here (opentab.c)
       titlebar_update(f);
       quick_activate(f, wp, lp);  // autohide (quick.c)
       break;
@@ -612,6 +613,7 @@ LRESULT CALLBACK frame_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       // The tabs' own WM_DESTROY comes after this one (children go after
       // their parent); they must not rearrange a window that is going.
       f->destroying = true;
+      if (g_last_frame == f) g_last_frame = NULL;
       if (f->reveal) {
         SetWindowLongPtrW(f->reveal, GWLP_USERDATA, 0);
         DestroyWindow(f->reveal);
