@@ -285,7 +285,8 @@ bool present_probed(void);                         // the GL probe has run
 bool present_fast_available(const char** why);    // interop can run (probes once)
 int drawing_saved(void);                           // the Drawing menu's choice: 0..2, -1 none (drawing.c)
 void drawing_menu_add(HMENU sys);
-void drawing_menu_update(HMENU sys, bool probe);
+void drawing_menu_update(HMENU sys);
+bool drawing_fast_missing(void);  // a probe already ran and found no interop (never probes)
 bool drawing_command(HWND hwnd, WPARAM wp);
 void drawing_choose(HWND parent, int i);
 void drawing_restart_wait(void);

@@ -7,8 +7,11 @@
 //   painted with GDI), the default;
 // - Balanced: DXGI (a flip-model swap chain);
 // - Fast: shared OpenGL/Direct3D (WGL_NV_DX_interop2: frames stay on the GPU),
-//   greyed with the reason when the driver lacks it. The probe that finds out
-//   runs when the menu opens, not at start.
+//   greyed with the reason only when a probe this process already made (a
+//   start with Fast chosen, or GHOSTTY_PRESENT=interop) found the driver
+//   lacks it. The menu never probes: a GL probe on the UI thread while panes
+//   render hung on a real Windows runner (2026-12-05). Elsewhere Fast stays
+//   enabled and is tried at the next start, which falls back to Safe (said).
 //
 // The choice is this user's (host.ini `drawing = readback|dxgi|interop`) and
 // takes effect at the next start (dxgi.c, present_mode_resolve): choosing one
@@ -57,16 +60,22 @@ void drawing_menu_add(HMENU sys) {
   AppendMenuW(m, MF_STRING | MF_GRAYED, IDM_DRAW_NOTE, tr(L"How frames reach the screen"));
   for (int i = 0; i < 3; i++) AppendMenuW(m, MF_STRING, IDM_DRAW_SAFE + i * 0x10, label(i));
   AppendMenuW(sys, MF_POPUP, (UINT_PTR)m, tr(L"Drawing"));
-  drawing_menu_update(sys, false);
+  drawing_menu_update(sys);
 }
 
-// The marks; `probe`: find out whether Fast is there (the menu opens).
-void drawing_menu_update(HMENU sys, bool probe) {
+// Fast is known to be missing: a probe already ran (never runs one).
+static bool fast_missing(const char** why) { return present_probed() && !present_fast_available(why); }
+
+bool drawing_fast_missing(void) { return fast_missing(NULL); }
+
+// The marks.
+void drawing_menu_update(HMENU sys) {
   bool env = present_source() == PRESENT_FROM_ENV;
   int saved = drawing_saved(), running = drawing_running();
   int shown = env ? running : saved >= 0 ? saved : 0;
   const char* why = NULL;
-  bool fast = probe || present_probed() ? present_fast_available(&why) : true;
+  bool fast = !fast_missing(&why);
+  if (!env && shown == 2 && !fast) shown = running;  // a saved Fast that cannot run: what runs instead
   WCHAR fast_label[400];
   if (fast) {
     swprintf(fast_label, 400, L"%ls", label(2));
@@ -120,7 +129,7 @@ static void drawing_restart(void) {
 // The menu's or the palette's choice: saved, then restart now or later.
 void drawing_choose(HWND parent, int i) {
   if (i < 0 || i > 2 || present_source() == PRESENT_FROM_ENV) return;
-  if (i == 2 && !present_fast_available(NULL)) return;
+  if (i == 2 && fast_missing(NULL)) return;
   host_ini_set("drawing", kModes[i]);
   fprintf(stderr, "ghostty: drawing: %s chosen, from the next start\n", kModes[i]);
   Line e = {0};
