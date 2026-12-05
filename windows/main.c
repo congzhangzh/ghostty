@@ -255,6 +255,7 @@ void color_scheme_apply(void) {
 
 static LRESULT CALLBACK wakeup_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   if (msg == WM_GHOSTTY_TESTCTL) return testctl_ui(lp);
+  if (msg == WM_GHOSTTY_OPEN) return open_ui(lp);
   if (msg == WM_HOTKEY && quick_hotkey(wp)) return 0;  // the quick terminal's key
   if (msg == WM_TIMER && quick_retry(wp)) return 0;    // that key, taken, tried again
   if (msg == WM_TIMER && wp == 7) {  // the stats period (stats.c)
@@ -279,6 +280,25 @@ static LRESULT CALLBACK wakeup_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 static const char* s_test_hang;
 static const char* s_test_crash;
 static const char* s_test_stderr;
+
+// A folder dropped on ghostty.exe or its shortcut: Explorer starts
+// `ghostty.exe "<folder>"`, and the first window opens there, as a folder
+// dropped on the Dock icon opens a window there on macOS. The one argument,
+// read wide (the ANSI argv loses characters outside the code page); NULL if
+// it is not an existing folder. (The core sees the path on the command line
+// too and says "invalid field" on stderr: nothing else.)
+static char* dropped_folder(void) {
+  int n = 0;
+  WCHAR** a = CommandLineToArgvW(GetCommandLineW(), &n);
+  if (!a) return NULL;
+  char* r = NULL;
+  if (n == 2 && a[1][0] && a[1][0] != L'-' && a[1][0] != L'+') {
+    DWORD at = GetFileAttributesW(a[1]);
+    if (at != INVALID_FILE_ATTRIBUTES && (at & FILE_ATTRIBUTE_DIRECTORY)) r = utf16_to_utf8(a[1], -1);
+  }
+  LocalFree(a);
+  return r;
+}
 
 // One message from the loop; false for WM_QUIT. Stamped for the short-stall
 // log (stalls.c) while it runs.
@@ -346,6 +366,7 @@ int main(int argc, char** argv) {
 #endif
   if (stats_client_mode(argc, argv, &rc)) return rc;
   if (ctl_client_mode(argc, argv, &rc)) return rc;
+  if (open_client_mode(&rc)) return rc;  // a jump list's new tab, done by the running Ghostty (opentab.c)
   stderr_guard_start();
   if (g_batch) fprintf(stderr, "ghostty: batch mode: nothing opens by itself, no dialog waits for a click\n");
   g_main_tid = GetCurrentThreadId();
@@ -420,10 +441,17 @@ int main(int argc, char** argv) {
   stalls_start();
   stats_start();
   testctl_start();  // only with GHOSTTY_TEST_CONTROL=1
-  if (!new_window(NULL)) {
+  if (!g_pane_cwd) g_pane_cwd = dropped_folder();  // else the jump list's folder (opentab.c)
+  bool opened = new_window(NULL);
+  free(g_pane_cwd);
+  g_pane_cwd = NULL;
+  g_pane_command = NULL;  // the jump list's shell, for this first window only
+  if (!opened) {
     glcheck_explain();  // why, in a message box (glcheck.c)
     return 1;
   }
+  open_start();      // the pipe for the jump list's new tabs (opentab.c)
+  jumplist_start();  // with the first window's AppUserModelID known (jumplist.c)
   quick_hotkey_update();  // after the test pipe and a window: its event, its hint
   whatsnew_once(g_frames->hwnd);  // after an upgrade, once
 

@@ -302,19 +302,18 @@ static LSTATUS set_sz(HKEY k, const WCHAR* name, const WCHAR* v) {
                         (DWORD)((wcslen(v) + 1) * sizeof(WCHAR)));
 }
 
-static LSTATUS here_write(const WCHAR* key, const WCHAR* exe) {
+// A shell verb under HKCU\key: its label, this exe's icon, the mark, and the
+// command.
+static LSTATUS verb_write(const WCHAR* key, const WCHAR* label,
+                          const WCHAR* exe, const WCHAR* command) {
   HKEY k, c;
   LSTATUS r = RegCreateKeyExW(HKEY_CURRENT_USER, key, 0, NULL, 0, KEY_WRITE,
                               NULL, &k, NULL);
   if (r != ERROR_SUCCESS)
     return r;
-  WCHAR quoted[MAX_PATH + 4], command[MAX_PATH * 2];
+  WCHAR quoted[MAX_PATH + 4];
   swprintf(quoted, MAX_PATH + 4, L"\"%ls\"", exe);
-  // %V is the folder; "\." keeps a drive root ("C:\") from ending in \" (as the
-  // installer does).
-  swprintf(command, MAX_PATH * 2, L"\"%ls\" --working-directory=\"%%V\\.\"",
-           exe);
-  r = set_sz(k, NULL, L"Open Ghostty here");
+  r = set_sz(k, NULL, label);
   if (r == ERROR_SUCCESS)
     r = set_sz(k, L"Icon", quoted);
   if (r == ERROR_SUCCESS)
@@ -327,6 +326,199 @@ static LSTATUS here_write(const WCHAR* key, const WCHAR* exe) {
   }
   RegCloseKey(k);
   return r;
+}
+
+static LSTATUS here_write(const WCHAR* key, const WCHAR* exe) {
+  WCHAR command[MAX_PATH * 2];
+  // %V is the folder; "\." keeps a drive root ("C:\") from ending in \" (as the
+  // installer does).
+  swprintf(command, MAX_PATH * 2, L"\"%ls\" --working-directory=\"%%V\\.\"",
+           exe);
+  return verb_write(key, L"Open Ghostty here", exe, command);
+}
+
+// ---- the other entries: "Run in Ghostty" on scripts, App Paths -------------
+//
+// "Run in Ghostty" on the right-click menu of scripts (.ps1 .bat .cmd .py
+// .sh): a verb under HKCU\Software\Classes\SystemFileAssociations\<ext>\shell,
+// beside the others; the default verb (double-click) is never touched. It runs
+// the script in a new Ghostty window, in the script's folder (%W), and the
+// window stays when the script ends (wait-after-command). Each extension's
+// runner is found when +setup runs; one that is not installed gets no entry.
+// The script's path goes to the runner as one argument, never through a
+// shell's parsing (for WSL it is bash's $0, turned into a Linux path).
+//
+// App Paths (HKCU\...\CurrentVersion\App Paths\ghostty.exe): `ghostty` in
+// Win+R and in Explorer's address bar starts this exe; from the address bar
+// in that folder (Explorer starts it there, and working-directory inherits).
+
+#define NRUN 5
+static const WCHAR* const kRunExts[NRUN] = {L".ps1", L".bat", L".cmd", L".py",
+                                            L".sh"};
+#define APP_PATHS_KEY \
+  L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\ghostty.exe"
+
+static void run_key(int i, WCHAR* out, size_t cap) {
+  swprintf(out, cap,
+           L"Software\\Classes\\SystemFileAssociations\\%ls\\shell\\GhosttyRun",
+           kRunExts[i]);
+}
+
+// %var%\rel, if that file is there.
+static bool env_file(const WCHAR* var, const WCHAR* rel, WCHAR* out,
+                     size_t cap) {
+  WCHAR base[MAX_PATH];
+  DWORD n = GetEnvironmentVariableW(var, base, MAX_PATH);
+  if (!n || n >= MAX_PATH)
+    return false;
+  swprintf(out, cap, L"%ls\\%ls", base, rel);
+  return exists(out);
+}
+
+// `name` in a folder on PATH (only PATH: SearchPathW looks in this exe's
+// folder and the current one first), not under `skip` (lower case).
+static bool on_path(const WCHAR* name, const WCHAR* skip, WCHAR* out,
+                    size_t cap) {
+  static WCHAR path[32768];
+  DWORD n = GetEnvironmentVariableW(L"PATH", path, 32768);
+  if (!n || n >= 32768)
+    return false;
+  for (WCHAR *ctx = NULL, *d = wcstok(path, L";", &ctx); d;
+       d = wcstok(NULL, L";", &ctx)) {
+    if (!*d)
+      continue;
+    swprintf(out, cap, L"%ls%ls%ls", d,
+             d[wcslen(d) - 1] == L'\\' ? L"" : L"\\", name);
+    if (!exists(out))
+      continue;
+    WCHAR low[MAX_PATH];
+    wcsncpy(low, out, MAX_PATH - 1);
+    low[MAX_PATH - 1] = 0;
+    _wcslwr(low);
+    if (skip && wcsstr(low, skip))
+      continue;
+    return true;
+  }
+  return false;
+}
+
+static bool wsl_distro(void) {
+  WCHAR v[128];
+  DWORD bytes = sizeof(v);
+  return RegGetValueW(HKEY_CURRENT_USER,
+                      L"Software\\Microsoft\\Windows\\CurrentVersion\\Lxss",
+                      L"DefaultDistribution", RRF_RT_REG_SZ, NULL, v,
+                      &bytes) == ERROR_SUCCESS;
+}
+
+// The program that runs a script of extension kRunExts[i], and the arguments
+// around its path ("%1"); false when none is installed.
+static bool run_runner(int i, WCHAR* prog, size_t cap, const WCHAR** args) {
+  switch (i) {
+    case 0:  // PowerShell 7, else Windows PowerShell (its execution policy holds)
+      *args = L"-NoLogo -File \"%1\"";
+      return on_path(L"pwsh.exe", NULL, prog, cap) ||
+             env_file(L"ProgramFiles", L"PowerShell\\7\\pwsh.exe", prog, cap) ||
+             env_file(L"SystemRoot",
+                      L"System32\\WindowsPowerShell\\v1.0\\powershell.exe", prog,
+                      cap);
+    case 1:
+    case 2:
+      *args = L"/d /c \"%1\"";
+      return env_file(L"SystemRoot", L"System32\\cmd.exe", prog, cap);
+    case 3:  // the Python launcher, else python (not the Store's stand-in)
+      *args = L"\"%1\"";
+      return on_path(L"py.exe", NULL, prog, cap) ||
+             env_file(L"SystemRoot", L"py.exe", prog, cap) ||
+             env_file(L"LOCALAPPDATA", L"Programs\\Python\\Launcher\\py.exe",
+                      prog, cap) ||
+             on_path(L"python.exe", L"\\windowsapps\\", prog, cap);
+    case 4:  // Git's bash, else WSL's default distribution
+      *args = L"\"%1\"";
+      if (env_file(L"ProgramFiles", L"Git\\bin\\bash.exe", prog, cap) ||
+          on_path(L"bash.exe", L"\\system32\\", prog, cap))
+        return true;
+      // bash -c 'exec bash "$(wslpath -u "$0")"' <the script>
+      *args = L"-e bash -c \"exec bash \\\"$(wslpath -u \\\"$0\\\")\\\"\" \"%1\"";
+      return wsl_distro() &&
+             env_file(L"SystemRoot", L"System32\\wsl.exe", prog, cap);
+  }
+  return false;
+}
+
+static LSTATUS run_write(const WCHAR* key, const WCHAR* exe, const WCHAR* prog,
+                         const WCHAR* args) {
+  WCHAR command[MAX_PATH * 4];
+  // %W is the script's folder ("\." as above).
+  swprintf(command, MAX_PATH * 4,
+           L"\"%ls\" --working-directory=\"%%W\\.\" --wait-after-command=true "
+           L"-e \"%ls\" %ls",
+           exe, prog, args);
+  return verb_write(key, L"Run in Ghostty", exe, command);
+}
+
+static LSTATUS app_paths_write(const WCHAR* exe) {
+  HKEY k;
+  LSTATUS r = RegCreateKeyExW(HKEY_CURRENT_USER, APP_PATHS_KEY, 0, NULL, 0,
+                              KEY_WRITE, NULL, &k, NULL);
+  if (r != ERROR_SUCCESS)
+    return r;
+  WCHAR dir[MAX_PATH];
+  wcsncpy(dir, exe, MAX_PATH - 1);
+  dir[MAX_PATH - 1] = 0;
+  WCHAR* slash = wcsrchr(dir, L'\\');
+  if (slash)
+    *slash = 0;
+  r = set_sz(k, NULL, exe);
+  if (r == ERROR_SUCCESS)
+    r = set_sz(k, L"Path", dir);
+  if (r == ERROR_SUCCESS)
+    r = set_sz(k, MARK_VALUE, exe);
+  RegCloseKey(k);
+  return r;
+}
+
+// Every registry entry +setup writes, in order: "Open Ghostty here" (3),
+// "Run in Ghostty" (NRUN), App Paths.
+#define NENT (3 + NRUN + 1)
+typedef struct {
+  WCHAR key[300];
+  char name[96];
+  Here h;
+  bool can;  // it can be written (a script's runner is installed)
+  WCHAR prog[MAX_PATH];
+  const WCHAR* args;
+} Ent;
+
+static void entries(Ent* e) {
+  for (int i = 0; i < NENT; i++) {
+    memset(&e[i], 0, sizeof(e[i]));
+    e[i].can = true;
+    if (i < 3) {
+      wcscpy(e[i].key, kRoots[i]);
+      snprintf(e[i].name, sizeof(e[i].name), "\"Open Ghostty here\" on %s",
+               kRootNames[i]);
+    } else if (i < 3 + NRUN) {
+      run_key(i - 3, e[i].key, 300);
+      char* x = u8(kRunExts[i - 3]);
+      snprintf(e[i].name, sizeof(e[i].name), "\"Run in Ghostty\" on %s files",
+               x ? x : "?");
+      e[i].can = run_runner(i - 3, e[i].prog, MAX_PATH, &e[i].args);
+    } else {
+      wcscpy(e[i].key, APP_PATHS_KEY);
+      snprintf(e[i].name, sizeof(e[i].name),
+               "App Paths (`ghostty` in Win+R and Explorer's address bar)");
+    }
+    e[i].h = here_read(e[i].key);
+  }
+}
+
+static LSTATUS entry_write(const Ent* e, int i, const WCHAR* exe) {
+  if (i < 3)
+    return here_write(e->key, exe);
+  if (i < 3 + NRUN)
+    return run_write(e->key, exe, e->prog, e->args);
+  return app_paths_write(exe);
 }
 
 static bool installer_present(WCHAR* where, DWORD cap) {
@@ -377,9 +569,8 @@ static int setup_run(bool yes, bool remove) {
     return 1;
   }
   Lnk l = lnk_read(lnk);
-  Here h[3];
-  for (int i = 0; i < 3; i++)
-    h[i] = here_read(kRoots[i]);
+  static Ent e[NENT];
+  entries(e);
   bool installer = installer_present(inst, MAX_PATH);
 
   // What it would do, one line each.
@@ -403,18 +594,29 @@ static int setup_run(bool yes, bool remove) {
                                      "GhosttyForWindows.Ghostty, for toasts)"
                                    : "written (AppUserModelID "
                                      "GhosttyForWindows.Ghostty, for toasts)"));
-  bool do_here[3];
-  for (int i = 0; i < 3; i++) {
-    do_here[i] =
-        remove ? h[i].present && h[i].ours : !h[i].present || h[i].ours;
-    if (do_here[i])
+  bool do_ent[NENT];
+  for (int i = 0; i < NENT; i++) {
+    Here* h = &e[i].h;
+    do_ent[i] = remove ? h->present && h->ours
+                       : (!h->present || h->ours) && e[i].can;
+    if (do_ent[i])
       any = true;
-    say("  - \"Open Ghostty here\" on %s (HKCU\\%s): %s\n", kRootNames[i],
-        u8(kRoots[i]),
-        h[i].present && !h[i].ours ? "not written by +setup: left alone"
-        : remove ? (h[i].present ? "removed" : "none to remove")
-                 : (h[i].present ? "rewritten for this exe" : "written"));
+    char how[MAX_PATH * 3 + 64] = "";
+    if (!remove && e[i].can && e[i].prog[0])
+      snprintf(how, sizeof(how), " (runs it with %s)", u8(e[i].prog));
+    say("  - %s (HKCU\\%s): %s%s\n", e[i].name, u8(e[i].key),
+        h->present && !h->ours ? "not written by +setup: left alone"
+        : remove   ? (h->present ? "removed" : "none to remove")
+        : !e[i].can ? "not written: nothing to run these with is installed"
+                    : (h->present ? "rewritten for this exe" : "written"),
+        how);
   }
+  // The taskbar jump list goes with the shortcut (its AppUserModelID).
+  bool do_jump = remove ? l.by == LNK_OURS : l.by != LNK_OTHER;
+  say("  - the taskbar jump list (New window, one per shell, recent folders): %s\n",
+      !do_jump ? "left alone (the shortcut is not +setup's)"
+      : remove ? "removed"
+               : "written (Ghostty writes it again at each start)");
   if (!any) {
     say("Nothing to do.\n");
     box("Ghostty setup", MB_OK | MB_ICONINFORMATION);
@@ -463,17 +665,24 @@ static int setup_run(bool yes, bool remove) {
         say("✅ the shortcut: written\n");
     }
   }
-  for (int i = 0; i < 3; i++) {
-    if (!do_here[i])
+  for (int i = 0; i < NENT; i++) {
+    if (!do_ent[i])
       continue;
-    LSTATUS r = remove ? RegDeleteTreeW(HKEY_CURRENT_USER, kRoots[i])
-                       : here_write(kRoots[i], exe);
+    LSTATUS r = remove ? RegDeleteTreeW(HKEY_CURRENT_USER, e[i].key)
+                       : entry_write(&e[i], i, exe);
     if (r != ERROR_SUCCESS)
-      failed++, say("❌ \"Open Ghostty here\" on %s: error %ld\n",
-                    kRootNames[i], (long)r);
+      failed++, say("❌ %s: error %ld\n", e[i].name, (long)r);
     else
-      say("✅ \"Open Ghostty here\" on %s: %s\n", kRootNames[i],
-          remove ? "removed" : "written");
+      say("✅ %s: %s\n", e[i].name, remove ? "removed" : "written");
+  }
+  if (do_jump) {
+    const char* why = NULL;
+    bool ok = remove ? jumplist_remove() : jumplist_write(&why);
+    if (ok)
+      say("✅ the taskbar jump list: %s\n", remove ? "removed" : "written");
+    else
+      say("⚠️ the taskbar jump list: not %s%s%s\n", remove ? "removed" : "written",
+          why ? ": " : "", why ? why : "");  // not counted as a failure: Wine has none
   }
   // Explorer and the Start menu keep icons in a cache: a shortcut written for an
   // exe that had no icon before (builds before 20261128.5) would keep the blank one.
@@ -766,6 +975,56 @@ static int doctor_run(void) {
   else
     check(0, "Explorer",
           "\"Open Ghostty here\" on folders, their background and drives");
+
+  // "Run in Ghostty" on scripts, and App Paths.
+  static Ent e[NENT];
+  entries(e);
+  int rmissing = 0, rgone = 0, rcan = 0;
+  char rlist[128] = "", rother[128] = "";
+  for (int i = 3; i < 3 + NRUN; i++) {
+    Here* h = &e[i].h;
+    // Another program's verb under our key name: +setup leaves it alone, so
+    // it is named, never counted as ours (nor its program as a gone Ghostty).
+    if (h->present && !h->ours) {
+      snprintf(rother + strlen(rother), sizeof(rother) - strlen(rother), "%s%s",
+               rother[0] ? " " : "", u8(kRunExts[i - 3]));
+      continue;
+    }
+    if (h->present && h->command_exe[0] && !exists(h->command_exe))
+      rgone++;
+    if (!e[i].can)
+      continue;  // nothing to run them with: no entry expected
+    rcan++;
+    if (!h->present)
+      rmissing++;
+    else
+      snprintf(rlist + strlen(rlist), sizeof(rlist) - strlen(rlist), "%s%s",
+               rlist[0] ? " " : "", u8(kRunExts[i - 3]));
+  }
+  if (rgone)
+    check(2, "Run in Ghostty",
+          "%d entr%s point at a ghostty.exe that is gone: run `ghostty +setup "
+          "--remove` then `ghostty +setup`",
+          rgone, rgone == 1 ? "y" : "ies");
+  else if (rmissing)
+    check(1, "Run in Ghostty",
+          "missing on %d of the %d script types that can run here: run "
+          "`ghostty +setup`",
+          rmissing, rcan);
+  else
+    check(0, "Run in Ghostty", "on %s%s%s", rlist[0] ? rlist : "(no script runner installed)",
+          rother[0] ? "; another program's entry on " : "", rother);
+  WCHAR ap[MAX_PATH];
+  reg_string(HKEY_CURRENT_USER, APP_PATHS_KEY, NULL, ap, MAX_PATH);
+  if (!ap[0])
+    check(1, "App Paths",
+          "`ghostty` in Win+R and Explorer's address bar: not set: run "
+          "`ghostty +setup`");
+  else if (!exists(ap))
+    check(2, "App Paths", "%s is gone: run `ghostty +setup`", u8(ap));
+  else
+    check(0, "App Paths", "`ghostty` in Win+R and Explorer's address bar: %s%s",
+          u8(ap), _wcsicmp(ap, exe) == 0 ? " (this exe)" : "");
 
   // Which `ghostty` a shell finds.
   WCHAR first_on_path[MAX_PATH] = {0};

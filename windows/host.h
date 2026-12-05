@@ -308,6 +308,18 @@ void write_clipboard_cb(void* ud, ghostty_clipboard_e which,
                                size_t len, bool confirm);
 void set_fullscreen(Frame* w, bool on);
 void start_reports(void);
+// The taskbar jump list (jumplist.c): at start; +setup writes or removes it.
+void jumplist_start(void);
+bool jumplist_write(const char** why);
+bool jumplist_remove(void);
+extern char* g_pane_cwd;            // the next pane's folder (main.c, opentab.c; tabs.c new_pane)
+extern const char* g_pane_command;  // the next pane's command
+// Tabs from another ghostty.exe (opentab.c): the jump list's "New tab".
+#define WM_GHOSTTY_OPEN (WM_APP + 4)
+extern Frame* g_last_frame;  // the window last activated (frame.c), else NULL
+void open_start(void);
+LRESULT open_ui(LPARAM lp);
+bool open_client_mode(int* rc);
 // The short-stall log (stalls.c): the main loop's stamps, the watcher, and
 // +doctor's count (all lines, the last 24 hours', the longest in ms).
 extern volatile uint64_t g_unit_qpc;
