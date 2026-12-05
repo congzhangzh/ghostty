@@ -11,7 +11,7 @@
 // through a DXGI flip-model swap chain, and finding out whether GL can share
 // a texture with D3D11 (WGL_NV_DX_interop2).
 //
-// GHOSTTY_PRESENT (unset: interop where available, else dxgi; see present_mode_resolve):
+// GHOSTTY_PRESENT (opt-in; unset: readback through GDI, see present_mode_resolve):
 //   interop  when the extension is there (step 3, OpenGL.zig dxPresent): GL
 //            blits each frame on the GPU into one of two D3D11 textures
 //            shared with the host, which copies it on the GPU into the back
@@ -128,32 +128,17 @@ static bool interop_forced(void) {
 void present_mode_resolve(void) {
   const char* v = getenv("GHOSTTY_PRESENT");
   if (!v || !*v) {
-    // The default (since 2026-11-23, again since 2026-11-25) is interop where
-    // it is available (GL offers WGL_NV_DX_interop2: frames stay on the GPU),
-    // else the DXGI flip path; any DXGI failure falls back to GDI (said once).
-    // GHOSTTY_PRESENT=dxgi|readback chooses another one.
-    // Readback was the default from 2026-11-24 to 2026-11-25 after a .7
-    // measurement on a real GPU (2026-11-24) that read "interop 2.0 fps".
-    // That figure was WRONG: only the start-up stats line (still on
-    // dxgi) came in, because the UI thread's vsync wait starved the stats
-    // timer. Measured again with .9 (2026-11-25, full screen, a steady load):
-    // interop 48-59 fps (vsync wait 16.7 ms, present 0.08 ms), dxgi 33-60,
-    // readback 108.7 (.7; GDI does not wait for vsync). A Ghostty that did
-    // not end on close: 1 of 3 interop and 1 of 3 dxgi runs.
-    uint64_t t0 = qpc();
-    probe_gl();
-    _putenv(g_gl.interop ? "GHOSTTY_PRESENT=interop" : "GHOSTTY_PRESENT=dxgi");
-    if (g_gl.interop)
-      fprintf(stderr,
-              "ghostty: present: interop (default where available; GHOSTTY_PRESENT=dxgi|readback to choose; "
-              "probe %.1f ms)\n",
-              (double)(qpc() - t0) * g_qpc_ms);
-    else
-      fprintf(stderr,
-              "ghostty: present: dxgi (default: interop unavailable: %s; GHOSTTY_PRESENT=readback to choose; "
-              "probe %.1f ms)\n",
-              g_gl.why ? g_gl.why : "unknown", (double)(qpc() - t0) * g_qpc_ms);
-    v = getenv("GHOSTTY_PRESENT");
+    // The default is readback again (2026-12-05): frames read back into CPU
+    // memory and painted with GDI, no D3D11 device, no shared textures, no
+    // GL probe at start. Interop was the default where available (since
+    // 2026-11-25, and 2026-11-23 to 11-24), the DXGI flip path elsewhere;
+    // blue screens (DPC_WATCHDOG_VIOLATION) were reported on real GPUs while
+    // Ghostty ran with that default, and the interop path then locked shared
+    // textures at the render rate, not the present rate. Readback stays the
+    // default until a crash dump shows the cause. GHOSTTY_PRESENT=dxgi or
+    // interop opts in, as before.
+    fprintf(stderr, "ghostty: present: default readback (GHOSTTY_PRESENT=dxgi or interop to opt in)\n");
+    return;
   }
   if (strcmp(v, "interop") != 0) return;
   probe_gl();
@@ -176,7 +161,7 @@ void present_mode_resolve(void) {
 int present_doctor(char* out, size_t cap) {
   probe_gl();
   const char* v = getenv("GHOSTTY_PRESENT");
-  const char* path = v && *v ? v : g_gl.interop ? "interop" : "dxgi";
+  const char* path = v && *v ? v : "readback";
   bool dxgi = strcmp(path, "dxgi") == 0 || strcmp(path, "interop") == 0;
   bool dev = dxgi ? device_ready() : true;
   bool mesa = strstr(g_gl.renderer, "llvmpipe") || strcmp(ghostty_windows_gl_driver(), "mesa") == 0;
