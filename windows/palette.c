@@ -124,11 +124,11 @@ static void items_load(Frame* f) {
     items_add(title, tr(L"A new tab with this shell; the default stays"), action, 0);
   }
   // The Drawing menu's choices (drawing.c): "host:drawing:<i>", for the next
-  // start; none while GHOSTTY_PRESENT decides, Fast only where it can run.
+  // start; none while GHOSTTY_PRESENT decides, Fast unless known missing.
   if (present_source() != PRESENT_FROM_ENV) {
     static const WCHAR* const titles[3] = {L"Drawing: Safe", L"Drawing: Balanced", L"Drawing: Fast"};
     for (int i = 0; i < 3; i++) {
-      if (i == 2 && !present_fast_available(NULL)) continue;
+      if (i == 2 && drawing_fast_missing()) continue;  // never probes (drawing.c)
       char action[32];
       snprintf(action, sizeof(action), "host:drawing:%d", i);
       items_add(tr(titles[i]), tr(L"How frames reach the screen, from the next start"), action, 0);

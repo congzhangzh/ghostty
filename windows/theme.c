@@ -428,7 +428,7 @@ void theme_menu_update(HMENU sys) {
                      MF_BYCOMMAND);
   font_menu_update(sys);   // font.c
   shell_menu_update(sys);  // shell.c
-  drawing_menu_update(sys, false);  // drawing.c
+  drawing_menu_update(sys);  // drawing.c
 }
 
 // Every frame's marks, after a change.
