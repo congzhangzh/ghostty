@@ -1,0 +1,99 @@
+# Ghostty for Windows: the host's own strings in French (fr). MACHINE-MADE translations:
+# corrections are welcome (windows/i18n/README.md says how).
+# One string per line: the English, a TAB, the translation. Lines that start with # are notes.
+# After an edit, run `python3 windows/i18n/gen.py` from the repository's root (it writes windows/i18n_table.h).
+
+About Ghostty for Windows…	À propos de Ghostty for Windows…
+What's new…	Nouveautés…
+Open config…	Ouvrir la configuration…
+Reload config	Recharger la configuration
+Theme	Thème
+Default (from my config)	Par défaut (ma configuration)
+# Font ▸ and Shell ▸ (font.c, shell.c).
+Font	Police
+More fonts…	Plus de polices…
+Chinese / Japanese	Chinois / japonais
+Automatic (by display language)	Automatique (selon la langue d'affichage)
+Size	Taille
+Reset size	Réinitialiser la taille
+Shell	Shell
+For new tabs and windows	Pour les nouveaux onglets et fenêtres
+Windows PowerShell	Windows PowerShell
+Command Prompt	Invite de commandes
+# The taskbar jump list (jumplist.c).
+# Drawing ▸ (drawing.c), the palette's "Drawing: …", the restart question.
+Drawing	Rendu
+How frames reach the screen	Comment les images arrivent à l'écran
+Safe: through the processor (default)	Sûr : par le processeur (par défaut)
+Balanced: DXGI	Équilibré : DXGI
+Fast: shared OpenGL/Direct3D	Rapide : OpenGL/Direct3D partagés
+not available: 	indisponible : 
+Set by GHOSTTY_PRESENT	Défini par GHOSTTY_PRESENT
+Takes effect at the next start	Prend effet au prochain démarrage
+Drawing: Safe	Rendu : sûr
+Drawing: Balanced	Rendu : équilibré
+Drawing: Fast	Rendu : rapide
+How frames reach the screen, from the next start	Comment les images arrivent à l'écran, dès le prochain démarrage
+The new drawing takes effect when Ghostty starts again.	Le nouveau rendu prend effet au prochain démarrage de Ghostty.
+Restart Ghostty now? Its tabs close, and the programs in them.	Redémarrer Ghostty maintenant ? Ses onglets se ferment, ainsi que les programmes qu'ils contiennent.
+New window	Nouvelle fenêtre
+New tab	Nouvel onglet
+Recent folders	Dossiers récents
+Add Ghostty to the Start menu and Explorer's right-click menu	Ajouter Ghostty au menu Démarrer et au menu contextuel de l'Explorateur
+Don't show again	Ne plus afficher
+Ghostty could not write all of the Start menu and Explorer entries: `ghostty +doctor` says why.	Ghostty n'a pas pu écrire toutes les entrées du menu Démarrer et de l'Explorateur : `ghostty +doctor` dit pourquoi.
+New tab: 	Nouvel onglet : 
+A new tab with this shell; the default stays	Un nouvel onglet avec ce shell ; le défaut reste
+More themes…	Plus de thèmes…
+Auto (follow Windows)	Auto (suivre Windows)
+Auto	Auto
+Light	Clair
+Dark	Sombre
+Type a command, or a terminal's title	Tapez une commande ou le titre d'un terminal
+Focus: 	Aller à : 
+Jump to this terminal	Aller à ce terminal
+Untitled	Sans titre
+Exit full screen	Quitter le plein écran
+Back to the window	Revenir à la fenêtre
+Move the mouse to the top for tabs and ?, F11 to exit	Placez la souris en haut pour les onglets et ?, F11 pour quitter
+Quick Terminal key %ls is used by another app	La touche %ls du terminal rapide est utilisée par une autre application
+Quick Terminal key %ls is used by Windows Terminal (its quake mode)	La touche %ls du terminal rapide est utilisée par Windows Terminal (son mode quake)
+Quick Terminal key %ls is ready	La touche %ls du terminal rapide est prête
+%ls: this theme has no light/dark pair (Theme menu: pick a pair)	%ls : ce thème n'a pas de paire clair/sombre (menu Thème : choisissez une paire)
+The text you are pasting may run commands. Paste it?	Le texte que vous collez peut exécuter des commandes. Le coller ?
+A program in the terminal wants to read the clipboard. Allow it?	Un programme du terminal veut lire le presse-papiers. L'autoriser ?
+A program in the terminal wants to set the clipboard. Allow it?	Un programme du terminal veut modifier le presse-papiers. L'autoriser ?
+Overview: every command and its key	Vue d'ensemble : toutes les commandes et leurs touches
+# The cheat sheet (sheet.c): groups and the host's own keys.
+Tabs	Onglets
+Splits	Divisions
+Window & full screen	Fenêtre et plein écran
+Clipboard & links	Presse-papiers et liens
+Themes & config	Thèmes et configuration
+Quick Terminal	Terminal rapide
+Help	Aide
+Window menu	Menu de la fenêtre
+Open a link	Ouvrir un lien
+Type a file's path	Taper le chemin d'un fichier
+Drag & drop	Glisser-déposer
+Light / Dark / Auto	Clair / Sombre / Auto
+Theme list	Liste des thèmes
+This sheet	Cette fiche
+Stats overlay	Statistiques
+Esc, ? or a click: close	Échap, ? ou un clic : fermer
+Next Tab	Onglet suivant
+Previous Tab	Onglet précédent
+Command Palette	Palette de commandes
+Open Config	Ouvrir la configuration
+Show or hide	Afficher ou masquer
+Go to tab 1…9	Aller à l'onglet 1…9
+# The palette strings po/ lacks (upstream added them after its last translation round).
+Prompt for a new title for the current window.	Saisir un nouveau titre pour la fenêtre actuelle.
+Switch to Configured Appearance	Passer à l'apparence configurée
+Use the application appearance from the configuration.	Utiliser l'apparence de l'application définie dans la configuration.
+Switch to System Appearance	Passer à l'apparence du système
+Use the system application appearance for this session.	Utiliser l'apparence du système pour cette session.
+Switch to Light Appearance	Passer à l'apparence claire
+Use a light application appearance for this session.	Utiliser une apparence claire pour cette session.
+Switch to Dark Appearance	Passer à l'apparence sombre
+Use a dark application appearance for this session.	Utiliser une apparence sombre pour cette session.

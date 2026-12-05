@@ -1,0 +1,99 @@
+# Ghostty for Windows: the host's own strings in Traditional Chinese (zh_TW). MACHINE-MADE translations:
+# corrections are welcome (windows/i18n/README.md says how).
+# One string per line: the English, a TAB, the translation. Lines that start with # are notes.
+# After an edit, run `python3 windows/i18n/gen.py` from the repository's root (it writes windows/i18n_table.h).
+
+About Ghostty for Windows…	關於 Ghostty for Windows…
+What's new…	新功能…
+Open config…	開啟設定…
+Reload config	重新載入設定
+Theme	主題
+Default (from my config)	預設（來自我的設定）
+# Font ▸ and Shell ▸ (font.c, shell.c).
+Font	字型
+More fonts…	更多字型…
+Chinese / Japanese	中文 / 日文
+Automatic (by display language)	自動（依顯示語言）
+Size	字級
+Reset size	重設字級
+Shell	Shell
+For new tabs and windows	用於新的分頁和視窗
+Windows PowerShell	Windows PowerShell
+Command Prompt	命令提示字元
+# The taskbar jump list (jumplist.c).
+# Drawing ▸ (drawing.c), the palette's "Drawing: …", the restart question.
+Drawing	繪製
+How frames reach the screen	畫面如何送到螢幕
+Safe: through the processor (default)	安全：經由處理器（預設）
+Balanced: DXGI	均衡：DXGI
+Fast: shared OpenGL/Direct3D	快速：共用 OpenGL/Direct3D
+not available: 	無法使用：
+Set by GHOSTTY_PRESENT	由 GHOSTTY_PRESENT 設定
+Takes effect at the next start	下次啟動時生效
+Drawing: Safe	繪製：安全
+Drawing: Balanced	繪製：均衡
+Drawing: Fast	繪製：快速
+How frames reach the screen, from the next start	畫面如何送到螢幕，下次啟動起生效
+The new drawing takes effect when Ghostty starts again.	新的繪製方式在 Ghostty 重新啟動後生效。
+Restart Ghostty now? Its tabs close, and the programs in them.	現在重新啟動 Ghostty 嗎？它的分頁和其中的程式會關閉。
+New window	新增視窗
+New tab	新增分頁
+Recent folders	最近的資料夾
+Add Ghostty to the Start menu and Explorer's right-click menu	把 Ghostty 加到開始功能表和檔案總管的右鍵選單
+Don't show again	不再顯示
+Ghostty could not write all of the Start menu and Explorer entries: `ghostty +doctor` says why.	Ghostty 無法寫入所有開始功能表和檔案總管項目：`ghostty +doctor` 會說明原因。
+New tab: 	新增分頁：
+A new tab with this shell; the default stays	用這個 Shell 開一個新分頁，預設不變
+More themes…	更多主題…
+Auto (follow Windows)	自動（跟隨 Windows）
+Auto	自動
+Light	淺色
+Dark	深色
+Type a command, or a terminal's title	輸入命令或終端標題
+Focus: 	切換到：
+Jump to this terminal	跳到此終端
+Untitled	無標題
+Exit full screen	結束全螢幕
+Back to the window	回到視窗
+Move the mouse to the top for tabs and ?, F11 to exit	將滑鼠移到頂端可顯示分頁與 ?，按 F11 結束
+Quick Terminal key %ls is used by another app	快速終端的按鍵 %ls 已被其他程式佔用
+Quick Terminal key %ls is used by Windows Terminal (its quake mode)	快速終端的按鍵 %ls 已被 Windows Terminal 佔用（它的 quake 模式）
+Quick Terminal key %ls is ready	快速終端的按鍵 %ls 已可以使用
+%ls: this theme has no light/dark pair (Theme menu: pick a pair)	%ls：此主題沒有淺色/深色配對（在主題選單中選擇一對）
+The text you are pasting may run commands. Paste it?	要貼上的文字可能會執行命令。仍要貼上嗎？
+A program in the terminal wants to read the clipboard. Allow it?	終端中的程式想要讀取剪貼簿。允許嗎？
+A program in the terminal wants to set the clipboard. Allow it?	終端中的程式想要寫入剪貼簿。允許嗎？
+Overview: every command and its key	總覽：所有命令及其按鍵
+# The cheat sheet (sheet.c): groups and the host's own keys.
+Tabs	分頁
+Splits	分割
+Window & full screen	視窗與全螢幕
+Clipboard & links	剪貼簿與連結
+Themes & config	主題與設定
+Quick Terminal	快速終端
+Help	說明
+Window menu	視窗選單
+Open a link	開啟連結
+Type a file's path	輸入檔案路徑
+Drag & drop	拖放
+Light / Dark / Auto	淺色 / 深色 / 自動
+Theme list	主題列表
+This sheet	本速查表
+Stats overlay	統計浮層
+Esc, ? or a click: close	Esc、? 或點擊：關閉
+Next Tab	下一個分頁
+Previous Tab	上一個分頁
+Command Palette	命令面板
+Open Config	開啟設定
+Show or hide	顯示或隱藏
+Go to tab 1…9	跳到第 1…9 個分頁
+# The palette strings po/ lacks (upstream added them after its last translation round).
+Prompt for a new title for the current window.	為目前視窗輸入新標題。
+Switch to Configured Appearance	切換到設定的外觀
+Use the application appearance from the configuration.	使用設定中的應用程式外觀。
+Switch to System Appearance	切換到系統外觀
+Use the system application appearance for this session.	本次工作階段使用系統的應用程式外觀。
+Switch to Light Appearance	切換到淺色外觀
+Use a light application appearance for this session.	本次工作階段使用淺色外觀。
+Switch to Dark Appearance	切換到深色外觀
+Use a dark application appearance for this session.	本次工作階段使用深色外觀。
