@@ -22,13 +22,24 @@
 //   "new-tab <shell>" (a command in this Ghostty's own list of shells, shell.c:
 //   no other command line is run), "new-tab-in <folder>" (an existing
 //   folder). No config text, no environment. Anything else is refused, said in
-//   one stderr line. The answer: "ok" or "error <why>".
+//   one stderr line. The answer: "ok" or "error <why>";
+// - no client with fewer rights than the server: an elevated (or
+//   high-integrity) Ghostty serves only elevated clients of its user
+//   (statsipc.c), and a client never asks a server above its own rights (or
+//   whose rights cannot be read); a process of the same user at medium
+//   integrity would otherwise get an elevated shell without UAC asking. Such
+//   clicks open windows of their own, at their own rights;
+// - every wait has an end: the server gives a client 2 s to send its line
+//   (and 1 s to read the answer), the client waits at most 5 s for it.
 // The UI thread does the work (WM_GHOSTTY_OPEN): the pipe's thread waits for
 // it at most 3 s; a request that waited longer is dropped, never run late (a
 // late tab would come with the window the client then opened).
 
 #define OPEN_MAX_LINE 1024
 #define OPEN_UI_WAIT_MS 3000
+#define OPEN_READ_MS 2000   // the server, for the client's line
+#define OPEN_REPLY_MS 1000  // the server, for the client to read the answer and go
+#define OPEN_CLIENT_MS (OPEN_UI_WAIT_MS + OPEN_READ_MS)
 
 Frame* g_last_frame;
 
@@ -161,9 +172,38 @@ LRESULT open_ui(LPARAM lp) {
 
 // ---- the server: a thread of its own
 
+// One overlapped read or write, at most `ms`: false on an error or when the
+// time is up (the I/O is cancelled, and over, before this returns).
+static bool pipe_io(HANDLE p, bool write, void* buf, DWORD len, DWORD* n, DWORD ms) {
+  OVERLAPPED o = {0};
+  *n = 0;
+  o.hEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
+  if (!o.hEvent) return false;
+  BOOL ok = write ? WriteFile(p, buf, len, NULL, &o) : ReadFile(p, buf, len, NULL, &o);
+  if (!ok && GetLastError() == ERROR_IO_PENDING) {
+    if (WaitForSingleObject(o.hEvent, ms) != WAIT_OBJECT_0) {
+      CancelIo(p);
+      GetOverlappedResult(p, &o, n, TRUE);  // the cancel is through: `o` may go
+      CloseHandle(o.hEvent);
+      *n = 0;
+      return false;
+    }
+    ok = TRUE;
+  }
+  ok = ok && GetOverlappedResult(p, &o, n, FALSE);
+  CloseHandle(o.hEvent);
+  return ok != FALSE;
+}
+
+static DWORD left_ms(ULONGLONG end) {
+  ULONGLONG now = GetTickCount64();
+  return now < end ? (DWORD)(end - now) : 0;
+}
+
 static HANDLE open_instance(bool first, SECURITY_ATTRIBUTES* sa) {
   SetLastError(ERROR_SUCCESS);
-  HANDLE p = CreateNamedPipeW(g_open_name, PIPE_ACCESS_DUPLEX | (first ? FILE_FLAG_FIRST_PIPE_INSTANCE : 0),
+  HANDLE p = CreateNamedPipeW(g_open_name,
+                              PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | (first ? FILE_FLAG_FIRST_PIPE_INSTANCE : 0),
                               PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 2, 512,
                               OPEN_MAX_LINE, 0, sa);
   // Wine creates a first instance of a taken name and only says so.
@@ -180,14 +220,19 @@ static void serve(HANDLE p) {
   size_t have = 0;
   DWORD n;
   char* nl = NULL;
-  while (!nl && have < OPEN_MAX_LINE && ReadFile(p, buf + have, (DWORD)(OPEN_MAX_LINE - have), &n, NULL) && n) {
+  ULONGLONG end = GetTickCount64() + OPEN_READ_MS;
+  DWORD ms;
+  // A client that sends nothing (or too slowly) is dropped after OPEN_READ_MS.
+  while (!nl && have < OPEN_MAX_LINE && (ms = left_ms(end)) > 0 &&
+         pipe_io(p, false, buf + have, (DWORD)(OPEN_MAX_LINE - have), &n, ms) && n) {
     have += n;
     nl = memchr(buf, '\n', have);
   }
   char reply[200];
   if (!nl) {
     snprintf(reply, sizeof(reply), "error no request line\n");
-    fprintf(stderr, "ghostty: open pipe: request refused: no line (or longer than %d bytes)\n", OPEN_MAX_LINE);
+    fprintf(stderr, "ghostty: open pipe: request refused: no line in %d ms (or longer than %d bytes)\n", OPEN_READ_MS,
+            OPEN_MAX_LINE);
   } else {
     *nl = 0;
     if (nl > buf && nl[-1] == '\r') nl[-1] = 0;
@@ -214,8 +259,13 @@ static void serve(HANDLE p) {
     }
   }
   DWORD w;
-  WriteFile(p, reply, (DWORD)strlen(reply), &w, NULL);
-  FlushFileBuffers(p);
+  // The answer, then the client's end of the pipe closing (not FlushFileBuffers:
+  // it waits for a client that may never read); DisconnectNamedPipe after it.
+  if (pipe_io(p, true, reply, (DWORD)strlen(reply), &w, OPEN_REPLY_MS)) {
+    char rest[64];
+    while (pipe_io(p, false, rest, sizeof(rest), &w, OPEN_REPLY_MS) && w) {
+    }
+  }
 }
 
 static DWORD WINAPI open_main(void* arg) {
@@ -231,9 +281,16 @@ static DWORD WINAPI open_main(void* arg) {
   free(name);
   for (;;) {
     HANDLE p = listening;
-    bool connected = ConnectNamedPipe(p, NULL) || GetLastError() == ERROR_PIPE_CONNECTED;
+    OVERLAPPED o = {0};
+    o.hEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
+    bool connected = o.hEvent && (ConnectNamedPipe(p, &o) || GetLastError() == ERROR_PIPE_CONNECTED);
+    if (!connected && o.hEvent && GetLastError() == ERROR_IO_PENDING) {
+      DWORD d;
+      connected = GetOverlappedResult(p, &o, &d, TRUE) != FALSE;
+    }
+    if (o.hEvent) CloseHandle(o.hEvent);
     listening = open_instance(false, sa);  // before this one is served: the name stays ours
-    if (connected && pipe_client_same_user(p)) serve(p);
+    if (connected && pipe_client_same_user(p) && pipe_client_not_lower(p, "open pipe")) serve(p);
     DisconnectNamedPipe(p);
     CloseHandle(p);
     if (listening == INVALID_HANDLE_VALUE) {
@@ -253,14 +310,29 @@ void open_start(void) {
 
 // ---- the client: ghostty.exe --new-tab[=<shell>] | --new-tab-in=<folder>
 
-static bool server_same_user(HANDLE p, ULONG* pid) {
+// The server is this user's and not above this client's rights (elevated or
+// high integrity while this client is not; rights that cannot be read count
+// as above): NULL. Else why not.
+// GHOSTTY_TEST_SERVER_RAISED=1 (tests only) takes every server as above:
+// it can only refuse more.
+static const char* server_refused(HANDLE p, ULONG* pid) {
   HANDLE proc = NULL;
   OpenUser u;
-  bool ok = GetNamedPipeServerProcessId(p, pid) &&
-            (proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, *pid)) && user_of(proc, &u) &&
-            EqualSid(u.tu.User.Sid, g_open_user.tu.User.Sid);
+  const char* why = NULL;
+  bool raised = true, self = false;
+  if (!GetNamedPipeServerProcessId(p, pid) || !(proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, *pid)) ||
+      !user_of(proc, &u) || !EqualSid(u.tu.User.Sid, g_open_user.tu.User.Sid))
+    why = "is not this user's";
+  else if (!process_raised(proc, &raised))
+    why = "has rights that cannot be read";
+  else if (raised && !(process_raised(GetCurrentProcess(), &self) && self))
+    why = "runs elevated (this one does not)";
+  if (!why) {
+    const char* v = getenv("GHOSTTY_TEST_SERVER_RAISED");
+    if (v && strcmp(v, "1") == 0) why = "runs elevated (GHOSTTY_TEST_SERVER_RAISED=1)";
+  }
   if (proc) CloseHandle(proc);
-  return ok;
+  return why;
 }
 
 // The running Ghostty did it: true. Else false, and why on stderr.
@@ -276,8 +348,9 @@ static bool open_send(const char* line) {
     return false;
   }
   ULONG pid = 0;
-  if (!server_same_user(p, &pid)) {
-    fprintf(stderr, "ghostty: open pipe: its server (pid %lu) is not this user's: a new window\n", pid);
+  const char* why = server_refused(p, &pid);
+  if (why) {
+    fprintf(stderr, "ghostty: open pipe: its server (pid %lu) %s: a new window\n", pid, why);
     CloseHandle(p);
     return false;
   }
@@ -287,8 +360,13 @@ static bool open_send(const char* line) {
   DWORD w, n = 0;
   char reply[200] = {0};
   bool sent = WriteFile(p, line, (DWORD)strlen(line), &w, NULL) && WriteFile(p, "\n", 1, &w, NULL);
-  // The server answers within OPEN_UI_WAIT_MS (it gives up on its UI then).
-  bool got = sent && ReadFile(p, reply, sizeof(reply) - 1, &n, NULL) && n;
+  // The server answers within OPEN_UI_WAIT_MS (it gives up on its UI then);
+  // a server that does not is left after OPEN_CLIENT_MS, and the click opens
+  // a window here.
+  DWORD avail = 0;
+  ULONGLONG end = GetTickCount64() + OPEN_CLIENT_MS;
+  while (sent && PeekNamedPipe(p, NULL, 0, NULL, &avail, NULL) && !avail && GetTickCount64() < end) Sleep(10);
+  bool got = sent && avail && ReadFile(p, reply, sizeof(reply) - 1, &n, NULL) && n;
   CloseHandle(p);
   reply[strcspn(reply, "\r\n")] = 0;
   if (got && strcmp(reply, "ok") == 0) return true;
