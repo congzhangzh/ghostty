@@ -1581,7 +1581,10 @@ class: ?[:0]const u8 = null,
 /// The default is `inherit` except in special scenarios listed next. On macOS,
 /// if Ghostty can detect it is launched from launchd (double-clicked) or
 /// `open`, then it defaults to `home`. On Linux with GTK, if Ghostty can detect
-/// it was launched from a desktop launcher, then it defaults to `home`.
+/// it was launched from a desktop launcher, then it defaults to `home`. On
+/// Windows, it defaults to `home` if Ghostty was started in the Windows system
+/// folder or in the folder of its own executable, where Windows starts programs
+/// when no folder was chosen.
 ///
 /// The value of this must be an absolute path, a path prefixed with `~/`
 /// (the tilde will be expanded to the user's home directory), or
@@ -4871,7 +4874,7 @@ pub fn finalize(self: *Config) !void {
     }
 
     // The default for the working directory depends on the system.
-    var wd: WorkingDirectory = self.@"working-directory" orelse if (probable_cli)
+    var wd: WorkingDirectory = self.@"working-directory" orelse if (probable_cli or internal_os.launchedInChosenDir())
         .inherit
     else
         .home;

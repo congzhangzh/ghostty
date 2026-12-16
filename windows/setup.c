@@ -350,7 +350,9 @@ static LSTATUS here_write(const WCHAR* key, const WCHAR* exe) {
 //
 // App Paths (HKCU\...\CurrentVersion\App Paths\ghostty.exe): `ghostty` in
 // Win+R and in Explorer's address bar starts this exe; from the address bar
-// in that folder (Explorer starts it there, and working-directory inherits).
+// in that folder: Explorer starts it there, and an unset working-directory is
+// the folder Ghostty was started in, unless that is System32 or this exe's own
+// (src/os/desktop.zig launchedInChosenDir).
 
 #define NRUN 5
 static const WCHAR* const kRunExts[NRUN] = {L".ps1", L".bat", L".cmd", L".py",

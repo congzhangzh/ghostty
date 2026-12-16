@@ -104,6 +104,10 @@ static IShellLinkW* link_new(const WCHAR* exe, const WCHAR* args, const WCHAR* t
   IShellLinkW_SetArguments(l, args);
   IShellLinkW_SetIconLocation(l, exe, 0);
   IShellLinkW_SetDescription(l, tip);
+  // Not the taskbar's own folder: a window with no folder of its own opens in the user's.
+  WCHAR home[MAX_PATH];
+  DWORD n = GetEnvironmentVariableW(L"USERPROFILE", home, MAX_PATH);
+  if (n && n < MAX_PATH) IShellLinkW_SetWorkingDirectory(l, home);
   IPropertyStore* ps = NULL;
   if (SUCCEEDED(IShellLinkW_QueryInterface(l, &IID_IPropertyStore, (void**)&ps))) {
     PROPVARIANT pv;

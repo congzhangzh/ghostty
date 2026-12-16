@@ -65,6 +65,54 @@ pub fn launchedFromDesktop() bool {
     };
 }
 
+/// Windows: true if this process was started in a folder somebody chose: a
+/// shell's current directory, or the folder shown in Explorer when
+/// "ghostty" is typed in its address bar.
+///
+/// Windows has no desktop launcher to detect, but a start that chose no
+/// folder leaves one of two: System32 (an elevated start, a start by a
+/// Windows component such as a notification) or the folder of the
+/// executable (double-clicked there, or pinned to the taskbar).
+///
+/// Always false on other platforms.
+pub fn launchedInChosenDir() bool {
+    if (comptime builtin.target.os.tag != .windows) return false;
+
+    const windows = @import("windows.zig");
+    const io = global.io();
+
+    var cwd_buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const cwd = cwd_buf[0 .. std.process.currentPath(io, &cwd_buf) catch return false];
+
+    var exe_buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const exe_dir = exe_buf[0 .. std.process.executableDirPath(io, &exe_buf) catch return false];
+
+    var system_w: [windows.MAX_PATH:0]u16 = undefined;
+    const system_len = windows.exp.kernel32.GetSystemDirectoryW(&system_w, system_w.len);
+    if (system_len == 0 or system_len > system_w.len) return false;
+    var system_buf: [windows.MAX_PATH * 3]u8 = undefined;
+    const system_dir = system_buf[0..std.unicode.wtf16LeToWtf8(&system_buf, system_w[0..system_len])];
+
+    return !sameWindowsDir(cwd, system_dir) and !sameWindowsDir(cwd, exe_dir);
+}
+
+/// True if two absolute Windows paths name the same folder, by name only:
+/// case and a trailing separator don't matter.
+fn sameWindowsDir(a: []const u8, b: []const u8) bool {
+    return std.os.windows.eqlIgnoreCaseWtf8(
+        std.mem.trimEnd(u8, a, "\\/"),
+        std.mem.trimEnd(u8, b, "\\/"),
+    );
+}
+
+test "same windows dir" {
+    const testing = std.testing;
+    try testing.expect(sameWindowsDir("C:\\Windows\\System32", "c:\\WINDOWS\\system32\\"));
+    try testing.expect(sameWindowsDir("D:\\", "d:\\"));
+    try testing.expect(!sameWindowsDir("C:\\Windows", "C:\\Windows\\System32"));
+    try testing.expect(!sameWindowsDir("C:\\a", "D:\\a"));
+}
+
 /// The list of desktop environments that we detect. New Linux desktop
 /// environments should only be added to this list if there's a specific reason
 /// to differentiate between `gnome` and `other`.

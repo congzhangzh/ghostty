@@ -37,6 +37,7 @@ pub const uri = @import("uri.zig");
 pub const CFReleaseThread = @import("cf_release_thread.zig");
 pub const TempDir = @import("TempDir.zig");
 pub const launchedFromDesktop = desktop.launchedFromDesktop;
+pub const launchedInChosenDir = desktop.launchedInChosenDir;
 pub const launchedByDbusActivation = dbus.launchedByDbusActivation;
 pub const launchedBySystemd = systemd.launchedBySystemd;
 pub const desktopEnvironment = desktop.desktopEnvironment;

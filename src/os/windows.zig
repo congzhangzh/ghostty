@@ -197,6 +197,11 @@ pub const exp = struct {
             lpBuffer: LPSTR,
             nSize: *DWORD,
         ) callconv(.winapi) BOOL;
+        /// https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getsystemdirectoryw
+        pub extern "kernel32" fn GetSystemDirectoryW(
+            lpBuffer: ?LPWSTR,
+            uSize: UINT,
+        ) callconv(.winapi) UINT;
         /// https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-gettemppathw
         pub extern "kernel32" fn GetTempPathW(
             nBufferLength: DWORD,
