@@ -2147,7 +2147,7 @@ pub const CAPI = struct {
 
     /// A finished frame for a host that presents frames itself (the
     /// Windows host: the OpenGL renderer draws offscreen). Rows are
-    /// bottom first, as glReadPixels returns them, each `stride` bytes
+    /// top first (opengl/Target.zig flips them), each `stride` bytes
     /// of premultiplied RGBA8 in sRGB. Valid until `ghostty_frame_free`.
     pub const Frame = extern struct {
         width: u32 = 0,

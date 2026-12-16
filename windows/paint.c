@@ -84,10 +84,7 @@ void take_frame(Window* w) {
   uint64_t t0 = qpc();
   for (uint32_t y = 0; y < f.height; y++) {
     const uint8_t* src = f.pixels + (size_t)y * f.stride;
-    // GL's rows come bottom first: GDI takes them so (a bottom-up DIB);
-    // a D3D texture is top first, so the DXGI path writes them reversed.
-    uint32_t row = w->dxgi ? f.height - 1 - y : y;
-    uint8_t* dst = w->bgra + (size_t)row * f.width * 4;
+    uint8_t* dst = w->bgra + (size_t)y * f.width * 4;
     for (uint32_t x = 0; x < f.width; x++) {
       dst[0] = src[2];
       dst[1] = src[1];
@@ -330,8 +327,7 @@ void paint(Window* w) {
     BITMAPINFO bmi = {0};
     bmi.bmiHeader.biSize = sizeof(bmi.bmiHeader);
     bmi.bmiHeader.biWidth = (LONG)w->frame_w;
-    // Positive: a bottom-up DIB, the row order OpenGL reads pixels in.
-    bmi.bmiHeader.biHeight = (LONG)w->frame_h;
+    bmi.bmiHeader.biHeight = -(LONG)w->frame_h;  // negative: a top-down DIB, as the frame's rows come
     bmi.bmiHeader.biPlanes = 1;
     bmi.bmiHeader.biBitCount = 32;
     bmi.bmiHeader.biCompression = BI_RGB;

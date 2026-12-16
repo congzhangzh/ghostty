@@ -364,8 +364,7 @@ void present_stats(Window* w, HDC dc, RECT box, const WCHAR* text) {
     BITMAPINFO bmi = {0};
     bmi.bmiHeader.biSize = sizeof(bmi.bmiHeader);
     bmi.bmiHeader.biWidth = (LONG)w->frame_w;
-    // Bottom-up, as paint(); the DXGI path keeps its rows top-first.
-    bmi.bmiHeader.biHeight = w->dxgi ? -(LONG)w->frame_h : (LONG)w->frame_h;
+    bmi.bmiHeader.biHeight = -(LONG)w->frame_h;  // top-down, as paint()
     bmi.bmiHeader.biPlanes = 1;
     bmi.bmiHeader.biBitCount = 32;
     bmi.bmiHeader.biCompression = BI_RGB;
